@@ -17,6 +17,7 @@ import { JwpubExtractSurface } from "./jwpub-extract-surface";
 import { useOpenPublicationSource } from "@/hooks/use-open-publication-source";
 import { NoteVideoSurface } from "./note-video-surface";
 import { NoteLinkSurface } from "./note-link-surface";
+import { StrongSurface } from "./strong-surface";
 
 interface NoteReferenceSurfaceProps {
   /** `null` closes the panel. */
@@ -31,6 +32,7 @@ const EMPTY: ResolvedReference = {
   target: null,
   html: null,
   video: null,
+  strong: null,
   extracts: null,
   unresolvedMepsDocumentId: null,
   unresolvedPid: null,
@@ -183,6 +185,13 @@ export function NoteReferenceSurface({ reference, onClose, onOpenNote }: NoteRef
       <NoteVideoSurface
         open={reference?.kind === "video"}
         video={resolved.video}
+        error={resolved.error}
+        isLoading={isLoading}
+        onClose={onClose}
+      />
+      <StrongSurface
+        open={reference?.kind === "strong"}
+        entry={resolved.strong}
         error={resolved.error}
         isLoading={isLoading}
         onClose={onClose}

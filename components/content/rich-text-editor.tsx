@@ -81,11 +81,15 @@ import { prefetchNoteReference, warmPastedReferences } from "@/lib/notes/referen
 import { ReferenceSuggestionMenu } from "@/components/content/reference-suggestion-menu";
 import { isReferenceTitleIndexReady, searchReferenceTitles, warmReferenceTitleIndex } from "@/lib/notes/reference-title-index";
 import { parseWolQueries } from "@/lib/notes/wol-query";
+import { searchStrong } from "@/app/(app)/strong-actions";
+import { parseStrongQuery } from "@/lib/strong/query";
+import type { StrongEntry } from "@/lib/strong/types";
 import { lookupPerspicazTitle, lookupWolIssue, lookupWolReference, type WolHit } from "@/app/(app)/wol-lookup-actions";
 
 const REFERENCE_SEARCH_DEBOUNCE_MS = 250;
 const WOL_DEBOUNCE_MS = 250;
 const EMPTY_SEARCH_RESULTS: ReferenceSearchResults = { chapters: [], videos: [] };
+const STRONG_DEBOUNCE_MS = 200;
 
 // Module-level, not inline in JSX: BubbleMenu (@tiptap/react/menus) puts
 // `shouldShow` in a useEffect dependency array that, on every identity
@@ -381,6 +385,22 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     return () => clearTimeout(timer);
   }, [wolQuery]);
 
+  // Strong's dictionary: a number ("G26"), a spelling ("agape") or "strong amor".
+  const [strongHits, setStrongHits] = useState<{ query: string; hits: StrongEntry[] }>({ query: "", hits: [] });
+  const strongRequestRef = useRef(0);
+  useEffect(() => {
+    const requestId = ++strongRequestRef.current;
+    if (!parseStrongQuery(wolQuery)) return;
+    const timer = setTimeout(() => {
+      void searchStrong(wolQuery)
+        .then((result) => {
+          if (strongRequestRef.current === requestId) setStrongHits({ query: wolQuery, hits: result.hits });
+        })
+        .catch(() => {}); // offline: the rows just don't appear
+    }, STRONG_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [wolQuery]);
+
   const items = useMemo(
     () =>
       suggestion
@@ -388,9 +408,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
             ...searchResults,
             // Ignore results that belong to an earlier keystroke.
             wol: wolHits.query === suggestion.query ? wolHits.hits : [],
+            strong: strongHits.query === suggestion.query ? strongHits.hits : [],
           })
         : [],
-    [suggestion, publications, notes, searchResults, wolHits]
+    [suggestion, publications, notes, searchResults, wolHits, strongHits]
   );
   const activeIndex = highlight.query === (suggestion?.query ?? "") ? highlight.index : 0;
   const setActiveIndex = useCallback(

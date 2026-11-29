@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { BookOpen, FileText, Library, Video } from "lucide-react";
+import { BookOpen, FileText, Library, Video, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ReferenceSuggestionItem } from "@/lib/notes/reference-suggestions";
 
@@ -21,6 +21,7 @@ interface ReferenceSuggestionMenuProps {
 function iconFor(hint: string) {
   if (hint === "Bíblia") return <BookOpen className="size-3.5 shrink-0" />;
   if (hint === "Vídeo") return <Video className="size-3.5 shrink-0" />;
+  if (hint === "Strong") return <Languages className="size-3.5 shrink-0" />;
   if (hint === "Nota") return <FileText className="size-3.5 shrink-0" />;
   return <Library className="size-3.5 shrink-0" />;
 }

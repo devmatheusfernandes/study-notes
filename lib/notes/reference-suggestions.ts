@@ -18,6 +18,7 @@ import { BIBLE_BOOK_ABBREVIATIONS_PT } from "@/lib/bible/book-abbreviations";
 import { parseNoteReference, type NoteReference } from "./note-reference";
 import type { ChapterTitleHit, VideoTitleHit } from "@/app/(app)/note-reference-search-actions";
 import type { WolHit } from "@/app/(app)/wol-lookup-actions";
+import type { StrongEntry } from "@/lib/strong/types";
 
 export interface PublicationOption {
   symbol: string;
@@ -36,6 +37,8 @@ export interface ReferenceSearchResults {
   videos: VideoTitleHit[];
   /** Publications not in the library, resolved through WOL (see wol-lookup-actions.ts) — filled by the editor, not by searchReferenceTitles. */
   wol?: WolHit[];
+  /** Strong dictionary entries the query names — filled by the editor too. */
+  strong?: StrongEntry[];
 }
 
 const EMPTY_SEARCH_RESULTS: ReferenceSearchResults = { chapters: [], videos: [] };
@@ -141,6 +144,24 @@ export function buildReferenceSuggestions(
       });
     }
   }
+
+  // Strong entries only come back for a number, an exact spelling or "strong …",
+  // so they are precise enough to sit at the top.
+  const strongOnly = /^\s*strong\s/i.test(query);
+  for (const entry of search.strong ?? []) {
+    if (items.length >= MAX_ITEMS) break;
+    const name = entry.transliteration || entry.lemma;
+    const gloss = (entry.definition ?? "").split("\n")[0].replace(/^\d[a-z0-9]*\)\s*/, "");
+    items.push({
+      type: "insert",
+      label: `${name} — ${gloss || entry.lemma}`,
+      hint: "Strong",
+      text: `(${name.replace(/[()]/g, "")}, ${entry.id})`,
+      reference: { kind: "strong", strongId: entry.id, snapshot: JSON.stringify(entry) },
+      meta: entry.id,
+    });
+  }
+  if (strongOnly) return items;
 
   // Publications the user hasn't downloaded, found through WOL ("w05 1/6 16",
   // "bh cap. 3", "Perspicaz Criação"). Reuses the `pubref` reference the .jwpub

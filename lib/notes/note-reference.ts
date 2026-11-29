@@ -85,7 +85,17 @@ export interface ParsedPubRefReference {
   query?: string;
 }
 
+/** An entry of Strong's dictionary, picked from the "@" menu. */
+export interface ParsedStrongReference {
+  kind: "strong";
+  /** "G26" / "H430". */
+  strongId: string;
+  /** The entry as JSON, saved with the chip so it opens offline. */
+  snapshot?: string;
+}
+
 export type NoteReference =
+  | ParsedStrongReference
   | ParsedBibleReference
   | ParsedVerseIdsReference
   | ParsedExtractReference
@@ -146,6 +156,7 @@ export function parseNoteReference(
 export function formatNoteReference(ref: NoteReference): string {
   if (ref.kind === "bible") return formatBibleReference(ref);
   if (ref.kind === "video" || ref.kind === "note") return ref.title;
+  if (ref.kind === "strong") return ref.strongId;
   if (ref.kind === "verses" || ref.kind === "extract" || ref.kind === "pubref") return "";
   return ref.chapter === null
     ? ref.symbol.toUpperCase()
@@ -164,7 +175,7 @@ export function formatNoteReference(ref: NoteReference): string {
 export const REFERENCE_ATTRIBUTE = "data-note-ref";
 
 export type NoteReferenceAttributes = {
-  kind: "bible" | "publication" | "video" | "note" | "verses" | "extract" | "pubref" | null;
+  kind: "bible" | "publication" | "video" | "note" | "verses" | "extract" | "pubref" | "strong" | null;
   bookOrder: number | null;
   chapter: number | null;
   startVerse: number | null;
@@ -186,6 +197,8 @@ export type NoteReferenceAttributes = {
   pubrefPid?: string | null;
   pubrefSnapshot?: string | null;
   pubrefQuery?: string | null;
+  strongId?: string | null;
+  strongSnapshot?: string | null;
 };
 
 /**
@@ -212,6 +225,14 @@ export function referenceToAttributes(ref: NoteReference): NoteReferenceAttribut
     videoId: null,
     linkedNoteId: null,
   };
+  if (ref.kind === "strong") {
+    return {
+      ...blank,
+      kind: "strong",
+      strongId: ref.strongId,
+      strongSnapshot: ref.snapshot ? encodeSnapshot(ref.snapshot) : null,
+    };
+  }
   if (ref.kind === "verses") {
     return { ...blank, kind: "verses", verseFirst: ref.firstVerseId, verseLast: ref.lastVerseId };
   }
@@ -379,6 +400,13 @@ export function referenceFromElement(element: Element): NoteReference | null {
     };
   }
 
+  if (kind === "strong") {
+    const strongId = element.getAttribute("data-ref-strong");
+    if (!strongId) return null;
+    const raw = element.getAttribute("data-ref-strong-snapshot");
+    return { kind: "strong", strongId, snapshot: raw ? decodeSnapshot(raw) : undefined };
+  }
+
   if (kind === "video") {
     const videoId = element.getAttribute("data-ref-video-id");
     if (!videoId) return null;
@@ -400,6 +428,7 @@ export function referenceKey(ref: NoteReference): string {
     return `bible:${ref.bookOrder}:${ref.chapter}:${ref.startVerse ?? ""}:${ref.endVerse ?? ""}:${ref.verses?.join(",") ?? ""}`;
   }
   if (ref.kind === "video") return `video:${ref.videoId}`;
+  if (ref.kind === "strong") return `strong:${ref.strongId}`;
   if (ref.kind === "note") return `note:${ref.noteId}`;
   if (ref.kind === "verses") return `verses:${ref.firstVerseId}-${ref.lastVerseId}`;
   if (ref.kind === "extract") return `extract:${ref.publicationId}:${ref.extractIds.join(",")}`;

@@ -17,6 +17,8 @@
  */
 
 import { citedRangeOf } from "./cited-excerpt";
+import { getStrongEntry } from "@/app/(app)/strong-actions";
+import { parseStrongSnapshot, type StrongEntry } from "@/lib/strong/types";
 import {
   getBibleChapterVerses,
   getBibleVerseRange,
@@ -65,6 +67,8 @@ export interface ResolvedReference {
   target: ResolvedPublicationTarget | null;
   html: string | null;
   video: ResolvedVideoTarget | null;
+  /** A Strong dictionary entry. */
+  strong: StrongEntry | null;
   /** Excerpts embedded in a .jwpub, for a pasted "extract" citation. */
   extracts: JwpubExtractItem[] | null;
   /** A pasted citation into a publication that isn't in the library — the panel offers "Baixar" for it. */
@@ -83,6 +87,7 @@ const EMPTY: ResolvedReference = {
   target: null,
   html: null,
   video: null,
+  strong: null,
   extracts: null,
   unresolvedMepsDocumentId: null,
   unresolvedPid: null,
@@ -137,6 +142,14 @@ async function viaSharedNote(request: SharedReferenceRequest) {
 
 async function fetchReference(reference: NoteReference): Promise<ResolvedReference> {
   if (reference.kind === "note") return EMPTY; // read straight from the notes store, never fetched
+
+  if (reference.kind === "strong") {
+    // The copy saved in the note answers at once, offline included.
+    const saved = parseStrongSnapshot(reference.snapshot);
+    if (saved) return { ...EMPTY, strong: saved };
+    const result = await getStrongEntry(reference.strongId);
+    return { ...EMPTY, strong: result.entry ?? null, error: result.error ?? null };
+  }
 
   if (reference.kind === "bible" && reference.verses && reference.verses.length > 1) {
     // A list ("Salmo 12:1, 2, 5"): load the chapter and keep only the named verses.

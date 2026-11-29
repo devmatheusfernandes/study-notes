@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Strong dictionary source: third-party content, never committed
+/data/dicionario_strong_pt.sqlite
