@@ -16,11 +16,7 @@ import {
 } from "@/app/(app)/jwpub-actions";
 import { getBibleVerses, getBibleVersesBatch, type BibleVerseRow } from "@/app/(app)/bible-actions";
 import { getFileUrl } from "@/app/(app)/files-actions";
-import {
-  getBibleChapterHighlights,
-  type ParagraphHighlight,
-  type BibleVerseHighlight,
-} from "@/app/(app)/jwlibrary-actions";
+import { type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
 import { useNotesStore } from "@/lib/store/notes-store";
 import { loadAnswers, loadChapter, loadChapterHighlights, loadExtracts, loadFootnote } from "@/lib/offline/jwpub-data";
 import { queueCreateHighlight, queueDeleteHighlight } from "@/lib/offline/jwlibrary-mutations";
@@ -252,16 +248,14 @@ export function JwpubReader({
   const [bibleVerses, setBibleVerses] = useState<BibleVerseRow[] | null>(null);
   const [bibleError, setBibleError] = useState<string | null>(null);
   const [isLoadingBible, setIsLoadingBible] = useState(false);
-  const [bibleHighlights, setBibleHighlights] = useState<BibleVerseHighlight[]>([]);
 
-  // Caches keyed by "firstVerseId-lastVerseId" / "bookOrder-chapter" — filled
+  // Cache keyed by "firstVerseId-lastVerseId" — filled
   // eagerly by the prefetch effect below (every citation the chapter's own
   // HTML carries, resolved in one batched round trip as soon as it loads),
   // so tapping a reference that's already on screen is a cache hit instead
-  // of a fresh network request. Refs, not state: purely a perf cache, never
+  // of a fresh network request. A ref, not state: purely a perf cache, never
   // rendered directly, so there's no reason to trigger a re-render for it.
   const bibleRangeCache = useRef(new Map<string, BibleVerseRow[]>());
-  const bibleHighlightCache = useRef(new Map<string, BibleVerseHighlight[]>());
 
   // Cross-references to other publications (e.g. "th study 5") — resolved
   // dynamically per chapter against the user's own library, not baked in at
@@ -476,7 +470,7 @@ export function JwpubReader({
   // Prefetches every distinct Bible citation the chapter's own HTML carries
   // (rewriteJwpubLinks already baked `data-jwpub-bible-first/last` into the
   // stored HTML at ingest time — see lib/jwpub/sanitize.ts) in one batched
-  // round trip, then their chapters' highlights/notes in a second batch —
+  // round trip —
   // instead of paying a fresh Server Action round trip (which always
   // includes a `supabase.auth.getUser()` network check, the main source of
   // per-click latency) for every reference the user actually taps. Silently
@@ -484,7 +478,6 @@ export function JwpubReader({
   // handleBibleRef below, so a failure here never blocks reading.
   useEffect(() => {
     bibleRangeCache.current = new Map();
-    bibleHighlightCache.current = new Map();
     if (!html) return;
 
     const ranges = [
@@ -501,19 +494,9 @@ export function JwpubReader({
     void getBibleVersesBatch(ranges).then((result) => {
       if (cancelled || !result.verses) return;
 
-      const chapterKeys = new Map<string, { bookOrder: number; chapter: number }>();
       for (const { firstVerseId, lastVerseId } of ranges) {
         const verses = result.verses.filter((v) => v.id >= firstVerseId && v.id <= lastVerseId);
         bibleRangeCache.current.set(`${firstVerseId}-${lastVerseId}`, verses);
-        for (const v of verses) chapterKeys.set(`${v.bookOrder}-${v.chapter}`, { bookOrder: v.bookOrder, chapter: v.chapter });
-      }
-
-      for (const [key, { bookOrder, chapter }] of chapterKeys) {
-        void getBibleChapterHighlights(bookOrder, chapter)
-          .then((r) => {
-            if (!cancelled) bibleHighlightCache.current.set(key, r.highlights ?? []);
-          })
-          .catch(() => {});
       }
     }).catch(() => {
       // Offline: Bible citations just open on demand (and say so if they can't).
@@ -522,24 +505,6 @@ export function JwpubReader({
       cancelled = true;
     };
   }, [html]);
-
-  /** Resolves + caches a Bible range's highlights (one request per distinct chapter, skipped for whatever the prefetch effect above already cached) and pushes them into state for the currently open sidebar. */
-  const loadBibleHighlightsFor = useCallback((verses: BibleVerseRow[]) => {
-    const chapterKeys = new Map<string, { bookOrder: number; chapter: number }>();
-    for (const v of verses) chapterKeys.set(`${v.bookOrder}-${v.chapter}`, { bookOrder: v.bookOrder, chapter: v.chapter });
-
-    setBibleHighlights([]);
-    void Promise.all(
-      [...chapterKeys.entries()].map(async ([key, { bookOrder, chapter }]) => {
-        const cached = bibleHighlightCache.current.get(key);
-        if (cached) return cached;
-        const result = await getBibleChapterHighlights(bookOrder, chapter);
-        const highlights = result.highlights ?? [];
-        bibleHighlightCache.current.set(key, highlights);
-        return highlights;
-      })
-    ).then((groups) => setBibleHighlights(groups.flat()));
-  }, []);
 
   const { openSource, surfaceProps: sourceSurfaceProps } = useOpenPublicationSource();
 
@@ -687,7 +652,6 @@ export function JwpubReader({
         // for this chapter, so the sidebar opens with no network wait at all.
         setBibleVerses(cached);
         setIsLoadingBible(false);
-        loadBibleHighlightsFor(cached);
         return;
       }
 
@@ -698,14 +662,13 @@ export function JwpubReader({
           setBibleVerses(result.verses ?? null);
           setBibleError(result.error ?? null);
           setIsLoadingBible(false);
-          if (result.verses) loadBibleHighlightsFor(result.verses);
         })
         .catch(() => {
           setBibleError("A Bíblia só está disponível com conexão.");
           setIsLoadingBible(false);
         });
     },
-    [loadBibleHighlightsFor, raise]
+    [raise]
   );
 
   const handlePickParagraph = useCallback(
@@ -1163,7 +1126,6 @@ export function JwpubReader({
         error={bibleError}
         isLoading={isLoadingBible}
         onClose={() => setBibleOpen(false)}
-        highlights={bibleHighlights}
         raiseKey={raised.bible}
       />
 

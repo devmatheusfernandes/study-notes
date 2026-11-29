@@ -23,7 +23,6 @@ export function FloatingWindowsHost() {
           floating={{ id: w.id }}
           open
           verses={w.verses}
-          highlights={w.highlights}
           isLoading={false}
           error={null}
           onClose={() => close(w.id)}

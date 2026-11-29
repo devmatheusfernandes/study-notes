@@ -23,6 +23,15 @@ import {
 import { resolveDocumentLocation, type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { HighlightableHtml } from "./highlightable-html";
+import { BiblePassageText } from "./bible-passage-text";
+import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
+import {
+  JwlibraryNoteEditorVault,
+  type EditableJwlibraryNote,
+  type PrefilledJwlibraryLocation,
+} from "./jwlibrary-note-editor-vault";
+import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
+import { useKeepScroll } from "@/hooks/use-keep-scroll";
 import { InlineHighlightNote, type NewNoteInput } from "./inline-highlight-note";
 
 interface SidebarHighlightedHtmlProps {
@@ -47,6 +56,8 @@ interface SidebarHighlightedHtmlProps {
 /** What has taken the text's place in the panel. */
 type View =
   | { kind: "passage"; label: string; verses: BibleVerseRow[] }
+  /** A highlight or note tapped in that passage; going back returns to the passage. */
+  | { kind: "verseMark"; label: string; verses: BibleVerseRow[]; id: string; text?: string }
   /** An existing note, being read or edited. */
   | { kind: "note"; noteId: string; editing: boolean }
   /** A highlight with no note: recolour, annotate or delete it. */
@@ -60,17 +71,6 @@ type View =
       markId?: string;
       text?: string;
     };
-
-/** The element that actually scrolls behind `from` — the side panel's body, or null when it's the page. */
-function scrollParent(from: HTMLElement | null): HTMLElement | null {
-  let node = from?.parentElement ?? null;
-  while (node) {
-    const overflowY = getComputedStyle(node).overflowY;
-    if (overflowY === "auto" || overflowY === "scroll") return node;
-    node = node.parentElement;
-  }
-  return null;
-}
 
 const LOCATION_TIMEOUT_MS = 2500;
 
@@ -148,9 +148,20 @@ export function SidebarHighlightedHtml({
 }: SidebarHighlightedHtmlProps) {
   const { highlights, setHighlights } = useDocumentHighlights(mepsDocumentId, titleHint);
   const getLocation = useDocumentLocation(mepsDocumentId, symbolHint);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const savedScroll = useRef(0);
+  const { ref: wrapRef, save: saveScroll, restore: restoreScroll } = useKeepScroll<HTMLDivElement>();
   const [view, setView] = useState<View | null>(null);
+  const passage = view?.kind === "passage" || view?.kind === "verseMark" ? view : null;
+  const {
+    highlights: verseHighlights,
+    patch: patchVerseHighlight,
+    refresh: refreshVerseHighlights,
+  } = useBiblePassageHighlights(passage?.verses ?? null);
+  const verseMark = view?.kind === "verseMark" ? verseHighlights.find((h) => h.id === view.id) : undefined;
+  const verseNote = verseMark?.note
+    ? { ...verseMark.note, userMarkId: verseMark.colorIndex !== null ? verseMark.id : null, colorIndex: verseMark.colorIndex }
+    : null;
+  const [editingVerseNote, setEditingVerseNote] = useState<EditableJwlibraryNote | null>(null);
+  const [verseNoteLocation, setVerseNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
   // The colour chosen for the draft being written (null: a note with no highlight).
   const [draftColor, setDraftColor] = useState<number | null>(null);
   /** The highlight/note the draft has created so far — a state for rendering, a ref for saving. */
@@ -159,24 +170,32 @@ export function SidebarHighlightedHtml({
   // A scripture citation in the text, opened in place of it — only offered once the Bible is on the device.
   const bibleDownloaded = useBibleDownloaded();
 
-  const open = useCallback((next: View) => {
-    setView((current) => {
-      if (!current) {
-        const scroller = scrollParent(wrapRef.current);
-        savedScroll.current = scroller ? scroller.scrollTop : window.scrollY;
-      }
-      return next;
-    });
-  }, []);
+  const open = useCallback(
+    (next: View) => {
+      setView((current) => {
+        if (!current) saveScroll();
+        return next;
+      });
+    },
+    [saveScroll]
+  );
 
   const back = useCallback(() => {
+    // From a mark in a passage to the passage; from anything else to the text.
+    if (view?.kind === "verseMark") {
+      setView({ kind: "passage", label: view.label, verses: view.verses });
+      return;
+    }
     setView(null);
-    // Once the hidden text is visible again, put the reader back where they were.
-    requestAnimationFrame(() => {
-      const scroller = scrollParent(wrapRef.current);
-      if (scroller) scroller.scrollTop = savedScroll.current;
-      else window.scrollTo(0, savedScroll.current);
-    });
+    restoreScroll();
+  }, [view, restoreScroll]);
+
+  const openVerseHighlight = useCallback((highlight: PassageHighlight, text?: string) => {
+    setView((current) =>
+      current?.kind === "passage"
+        ? { kind: "verseMark", label: current.label, verses: current.verses, id: highlight.id, text }
+        : current
+    );
   }, []);
 
   const handleClick = useCallback(
@@ -259,7 +278,7 @@ export function SidebarHighlightedHtml({
     onNoteChangeRef.current = onNoteChange;
   });
   const isOpen = view !== null;
-  const passageTitle = view?.kind === "passage" ? view.label : undefined;
+  const passageTitle = passage?.label;
   useEffect(() => {
     if (!isOpen) return;
     onNoteChangeRef.current?.(back, passageTitle);
@@ -337,6 +356,7 @@ export function SidebarHighlightedHtml({
             mepsDocumentId === null ? undefined : (pid, start, end, color) => void createHighlight(pid, start, end, color)
           }
           onPickSpan={mepsDocumentId === null ? undefined : pickSpan}
+          hidden={view !== null}
         />
       </div>
 
@@ -344,31 +364,59 @@ export function SidebarHighlightedHtml({
         <div className="flex flex-col gap-3">
           {!hostOwnsBack && (
             <Button variant="ghost" size="sm" leftIcon={<ChevronLeft />} onClick={back} className="-ml-2 self-start">
-              Voltar ao trecho
+              {view.kind === "verseMark" ? "Voltar ao texto bíblico" : "Voltar ao trecho"}
             </Button>
           )}
 
-          {view.kind === "passage" && (
+          {passage && (
             <>
-              {!hostOwnsBack && <span className="font-heading text-[15px]">{view.label}</span>}
-              {/* whitespace-pre-line: verse text carries real \n for poetry (see bible-chapter-view.tsx). */}
-              <div className="text-[14.5px] leading-relaxed text-foreground/90">
-                {view.verses.map((verse, index) => (
-                  <div key={verse.id}>
-                    {(index === 0 || verse.chapter !== view.verses[index - 1].chapter) &&
-                      view.verses[0].chapter !== view.verses[view.verses.length - 1].chapter && (
-                        <span className="mt-3 block font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
-                          CAPÍTULO {verse.chapter}
-                        </span>
-                      )}
-                    <p data-verse={verse.verse ?? undefined} className="my-2 whitespace-pre-line">
-                      <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">{verse.verse}</span>
-                      {verse.text ?? <span className="italic text-muted-foreground">texto não disponível nesta tradução</span>}
-                    </p>
-                  </div>
-                ))}
+              {!hostOwnsBack && <span className="font-heading text-[15px]">{passage.label}</span>}
+              <div className={view.kind === "verseMark" ? "hidden" : undefined}>
+                <BiblePassageText
+                  verses={passage.verses}
+                  highlights={verseHighlights}
+                  hidden={view.kind === "verseMark"}
+                  onOpenHighlight={openVerseHighlight}
+                />
               </div>
             </>
+          )}
+
+          {view.kind === "verseMark" && verseMark && (
+            <JwlibraryHighlightDetail
+              key={verseMark.note?.id ?? verseMark.id}
+              note={verseNote}
+              highlightId={verseMark.colorIndex !== null ? verseMark.id : null}
+              colorIndex={verseMark.colorIndex}
+              highlightText={view.text}
+              onEdit={() => setEditingVerseNote(verseNote)}
+              onAddNote={() =>
+                setVerseNoteLocation({
+                  blockType: 2,
+                  blockIdentifier: verseMark.verse,
+                  location: {
+                    bookNumber: view.verses[0].bookOrder,
+                    chapterNumber: verseMark.chapter,
+                    keySymbol: "nwtsty",
+                    mepsLanguage: null,
+                    issueTagNumber: null,
+                    mepsDocumentId: null,
+                    track: null,
+                    locationType: 0,
+                  },
+                  label: `${view.verses[0].book} ${verseMark.chapter}:${verseMark.verse}`,
+                  existingUserMarkId: verseMark.id,
+                  initialColorIndex: verseMark.colorIndex,
+                })
+              }
+              onColorChanged={(colorIndex) => patchVerseHighlight(verseMark.id, (h) => ({ ...h, colorIndex }))}
+              onDeleted={() => {
+                patchVerseHighlight(verseMark.id, (h) =>
+                  verseMark.note && h.colorIndex !== null ? { ...h, note: null } : null
+                );
+                back();
+              }}
+            />
           )}
 
           {view.kind === "note" && noteHighlight?.note && (
@@ -502,6 +550,22 @@ export function SidebarHighlightedHtml({
           )}
         </div>
       )}
+
+      <JwlibraryNoteEditorVault
+        open={editingVerseNote !== null || verseNoteLocation !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditingVerseNote(null);
+            setVerseNoteLocation(null);
+          }
+        }}
+        note={editingVerseNote}
+        prefilledLocation={verseNoteLocation}
+        onSaved={refreshVerseHighlights}
+        onHighlightColorChanged={(userMarkId, colorIndex) =>
+          patchVerseHighlight(userMarkId, (h) => ({ ...h, colorIndex }))
+        }
+      />
 
       <ConfirmVault
         open={confirmDelete}

@@ -1,20 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import DOMPurify from "dompurify";
-import { BookMarked, ChevronDown, Film, Gem, NotebookPen, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import { BookMarked, ChevronDown, Film, NotebookPen, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { VerseRange } from "@/lib/bible/verse-scope";
-import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { InlineVideoCard } from "@/components/video/inline-video-card";
-import { bodyToPlainText } from "@/lib/note-preview";
-import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
-import { HighlightSwatch } from "@/components/ui/highlight-swatch";
 import type { ChapterVideo } from "@/app/(app)/bible-search-actions";
 import type { ResearchGuideExtract } from "@/app/(app)/research-guide-actions";
 import { useResearchGuideReference } from "@/hooks/use-research-guide-reference";
 import { useOpenPublicationSource } from "@/hooks/use-open-publication-source";
+import { useKeepScroll } from "@/hooks/use-keep-scroll";
 import type { GlobalPublicationSymbol } from "./global-publication-reader";
 import { JwpubReferenceSurface } from "./jwpub-reference-surface";
 import { JwpubExtractSurface } from "./jwpub-extract-surface";
@@ -28,28 +24,18 @@ import type {
   CrossReference,
   CrossReferenceSource,
 } from "@/app/(app)/bible-actions";
-import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import { JwpubSidePanel } from "./jwpub-side-panel";
 import { BibleReferencesList, CROSS_REFERENCE_SOURCE_LABELS } from "./bible-references-panel";
 
 /**
  * "notas" is study notes + footnotes + cross references in one tab (they used
- * to be three, which pushed the strip past the panel's width); "highlights" is
- * what the Bible's own marks and the notes anchored to them; "pessoal" is the
- * user's OWN notes that merely cite this text.
+ * to be three, which pushed the strip past the panel's width); "pessoal" is the
+ * user's OWN notes that merely cite this text. The Bible's highlights have no
+ * tab: they are painted on the text itself, which opens them in place.
  */
-export type BibleStudyTab = "notas" | "videos" | "guia" | "highlights" | "pessoal";
+export type BibleStudyTab = "notas" | "videos" | "guia" | "pessoal";
 
 type NotasFilter = "todos" | "estudo" | "rodape" | "refs";
-
-/** A personal annotation (typed here or imported from a .jwlibrary backup), as opposed to `BibleStudyNote`'s official JW.org commentary. */
-export interface BiblePersonalNote {
-  id: string;
-  title: string;
-  content: string;
-  userMarkId: string | null;
-  colorIndex: number | null;
-}
 
 /** Whatever verse each item belongs to — needed for the whole-chapter view's headings. */
 type WithVerse<T> = T & { verse: number | null };
@@ -102,21 +88,6 @@ interface BibleStudyTabsProps {
   /** A `data-jwpub-extract` link (excerpts already embedded in the guide) was clicked — same reasoning as onOpenPublicationRef above. One link can name several excerpts, hence the list. */
   onOpenExtract: (extractIds: number[]) => void;
 
-  personalNotes: WithVerse<BiblePersonalNote>[];
-  /** "Editar" on an expanded personal note — opens the full editor vault. */
-  onEditPersonalNote: (note: BiblePersonalNote) => void;
-  /** "Excluir" on an expanded personal note, after the inline confirm below. */
-  onDeletePersonalNote: (note: BiblePersonalNote) => void;
-  /** A note to open already expanded (the reader sets it when a highlight with a note is clicked). A fresh object per click, so tapping the same highlight again re-expands a note the user had collapsed. */
-  focusNote?: { id: string } | null;
-
-  /** The highlight just tapped in the reader, when it has no note yet — shown as a dismissible recolor/add-note/delete card at the top of the Pessoal tab instead of its own sidebar. `null` when nothing was just tapped. */
-  activeHighlight?: (BibleVerseHighlight & { text?: string }) | null;
-  onCloseActiveHighlight?: () => void;
-  onAddNoteToActiveHighlight?: () => void;
-  onColorChangeActiveHighlight?: (colorIndex: number) => void;
-  onDeleteActiveHighlight?: () => void;
-
   /** The user's own notes citing this chapter. `undefined` hides the Pessoal tab (a surface that doesn't load them). */
   noteMentions?: NoteScriptureMention[];
   noteMentionsLoading?: boolean;
@@ -139,6 +110,8 @@ interface BibleStudyTabsProps {
 interface BibleStudyPanelProps extends Omit<BibleStudyTabsProps, "onOpenPublicationRef" | "onOpenExtract" | "onOpenNote"> {
   open: boolean;
   onClose: () => void;
+  /** A highlight or note opened from the text — takes the tabs' place, with a back button in the header. */
+  detail?: { title: string; content: React.ReactNode; onBack: () => void } | null;
   /** Excerpts embedded in the guide itself, keyed by extractId — a `data-jwpub-extract` link resolves here, with nothing to fetch or download. */
   researchGuideExtracts: Record<number, ResearchGuideExtract>;
   /** An excerpt's "Abrir publicação" landed on a shared global publication — /bible opens its page in place rather than navigating to itself. */
@@ -365,15 +338,6 @@ export function BibleStudyTabs({
   researchGuideLoading,
   onOpenPublicationRef,
   onOpenExtract,
-  personalNotes,
-  onEditPersonalNote,
-  focusNote,
-  onDeletePersonalNote,
-  activeHighlight = null,
-  onCloseActiveHighlight,
-  onAddNoteToActiveHighlight,
-  onColorChangeActiveHighlight,
-  onDeleteActiveHighlight,
   noteMentions,
   noteMentionsLoading = false,
   onOpenNote,
@@ -383,20 +347,6 @@ export function BibleStudyTabs({
 }: BibleStudyTabsProps) {
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Which personal note (if any) is expanded inline — clicking a note used
-  // to open a whole separate sidebar (JwlibraryHighlightNotePanel) for
-  // exactly the content already listed here; expanding in place instead
-  // means this tab is the one place to view/edit/delete a personal note.
-  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
-  // Adjusted during render (not in an effect) so the note is already open on
-  // the first paint of the click, rather than flashing collapsed first.
-  const [seenFocusNote, setSeenFocusNote] = useState(focusNote);
-  if (focusNote !== seenFocusNote) {
-    setSeenFocusNote(focusNote);
-    if (focusNote) setExpandedNoteId(focusNote.id);
-  }
-  const [confirmDeleteNote, setConfirmDeleteNote] = useState<BiblePersonalNote | null>(null);
-  const [confirmDeleteHighlight, setConfirmDeleteHighlight] = useState(false);
   // Which video is expanded into a real player. One at a time — the panel is
   // 420px wide and two <video> elements side by side would both be tiny and
   // both be downloading.
@@ -510,7 +460,6 @@ export function BibleStudyTabs({
   }, [noteMentions, selectedVerse, verseRange]);
   const mentionGroups = useMemo(() => groupByVerse(visibleMentions), [visibleMentions]);
 
-  const personalNoteGroups = useMemo(() => groupByVerse(personalNotes), [personalNotes]);
   const researchGuideGroups = useMemo(() => groupByVerse(researchGuideEntries), [researchGuideEntries]);
 
   // "Tema" primeiro, "mencionam" depois — um discurso construído em cima do
@@ -546,524 +495,360 @@ export function BibleStudyTabs({
     );
 
   return (
-    <>
-      <div ref={contentRef} className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] tracking-[0.04em] text-accent">{scopeLabel}</span>
-          {!whole && (
-            <button
-              type="button"
-              onClick={onClearVerse}
-              className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {clearLabel}
-            </button>
-          )}
-        </div>
+    <div ref={contentRef} className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-[11px] tracking-[0.04em] text-accent">{scopeLabel}</span>
+        {!whole && (
+          <button
+            type="button"
+            onClick={onClearVerse}
+            className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {clearLabel}
+          </button>
+        )}
+      </div>
 
-        <Tabs value={tab} onValueChange={(value) => onTabChange(value as BibleStudyTab)}>
-          {/* Six tabs at a comfortable, un-shrunk size are wider than the
-              panel — this row keeps its natural width and scrolls
-              horizontally instead of squeezing font/padding/icon size to
-              fit one line. Deliberately NOT bled past the parent's own
-              padding like VerseHeading's sticky header does: a negative
-              margin here would widen the actual overflow-x-auto scrollport
-              past the panel's visible width (ancestors only clip
-              vertically), so the row would spill past the card edge instead
-              of scrolling inside it — plus JwpubSidePanel's desktop padding
-              (p-5/20px) and VaultContent's mobile padding (px-6/24px)
-              differ, so one fixed compensation couldn't fit both anyway.
-              Sitting in normal flow keeps the scrollport exactly as wide as
-              whichever ancestor's content column really is. `min-w-0`
-              overrides the flex item's default `min-width: auto` (this div
-              is itself a flex item of contentRef's `flex flex-col`, which
-              would otherwise refuse to shrink below the TabsList's content
-              width) so overflow-x-auto actually gets to clip/scroll.
-              `shrink-0`/`flex-none` on each trigger stops TabsTrigger's own
-              `flex-1` from fighting the scroll — a scrollbar never renders
-              (globals.css hides them globally), so this just reads as a
-              plain swipeable row. */}
-          {!hideTabBar && (
-          <div className="min-w-0 overflow-x-auto">
-            <TabsList className="w-max justify-start gap-1.5 bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:shrink-0 [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:px-3">
-              <TabsTrigger value="notas" className={tabPillClass("notas")}>
-                Notas
-                {refs.length + studyNotes.length + footnotes.length > 0 && (
-                  <span className="ml-1 font-mono text-[10px] text-accent">
-                    {refs.length + studyNotes.length + footnotes.length}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="videos" className={tabPillClass("videos")}>
-                <Film className="size-3" />
-                Vídeos
-                {videos.length > 0 && (
-                  <span className="ml-1 font-mono text-[10px] text-accent">{videos.length}</span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="guia" className={tabPillClass("guia")}>
-                <BookMarked className="size-3" />
-                Guia
-                {researchGuideEntries.length > 0 && (
-                  <span className="ml-1 font-mono text-[10px] text-accent">{researchGuideEntries.length}</span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="highlights" className={tabPillClass("highlights")}>
-                <Gem className="size-3" />
-                Highlights
-                {personalNotes.length > 0 && (
-                  <span className="ml-1 font-mono text-[10px] text-accent">{personalNotes.length}</span>
-                )}
-              </TabsTrigger>
-              {noteMentions !== undefined && (
-                <TabsTrigger value="pessoal" className={tabPillClass("pessoal")}>
-                  <NotebookPen className="size-3" />
-                  Pessoal
-                  {noteMentions.length > 0 && (
-                    <span className="ml-1 font-mono text-[10px] text-accent">{noteMentions.length}</span>
-                  )}
-                </TabsTrigger>
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value as BibleStudyTab)}>
+        {/* Six tabs at a comfortable, un-shrunk size are wider than the
+            panel — this row keeps its natural width and scrolls
+            horizontally instead of squeezing font/padding/icon size to
+            fit one line. Deliberately NOT bled past the parent's own
+            padding like VerseHeading's sticky header does: a negative
+            margin here would widen the actual overflow-x-auto scrollport
+            past the panel's visible width (ancestors only clip
+            vertically), so the row would spill past the card edge instead
+            of scrolling inside it — plus JwpubSidePanel's desktop padding
+            (p-5/20px) and VaultContent's mobile padding (px-6/24px)
+            differ, so one fixed compensation couldn't fit both anyway.
+            Sitting in normal flow keeps the scrollport exactly as wide as
+            whichever ancestor's content column really is. `min-w-0`
+            overrides the flex item's default `min-width: auto` (this div
+            is itself a flex item of contentRef's `flex flex-col`, which
+            would otherwise refuse to shrink below the TabsList's content
+            width) so overflow-x-auto actually gets to clip/scroll.
+            `shrink-0`/`flex-none` on each trigger stops TabsTrigger's own
+            `flex-1` from fighting the scroll — a scrollbar never renders
+            (globals.css hides them globally), so this just reads as a
+            plain swipeable row. */}
+        {!hideTabBar && (
+        <div className="min-w-0 overflow-x-auto">
+          <TabsList className="w-max justify-start gap-1.5 bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:shrink-0 [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:px-3">
+            <TabsTrigger value="notas" className={tabPillClass("notas")}>
+              Notas
+              {refs.length + studyNotes.length + footnotes.length > 0 && (
+                <span className="ml-1 font-mono text-[10px] text-accent">
+                  {refs.length + studyNotes.length + footnotes.length}
+                </span>
               )}
-            </TabsList>
-          </div>
-          )}
+            </TabsTrigger>
+            <TabsTrigger value="videos" className={tabPillClass("videos")}>
+              <Film className="size-3" />
+              Vídeos
+              {videos.length > 0 && (
+                <span className="ml-1 font-mono text-[10px] text-accent">{videos.length}</span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="guia" className={tabPillClass("guia")}>
+              <BookMarked className="size-3" />
+              Guia
+              {researchGuideEntries.length > 0 && (
+                <span className="ml-1 font-mono text-[10px] text-accent">{researchGuideEntries.length}</span>
+              )}
+            </TabsTrigger>
+            {noteMentions !== undefined && (
+              <TabsTrigger value="pessoal" className={tabPillClass("pessoal")}>
+                <NotebookPen className="size-3" />
+                Pessoal
+                {noteMentions.length > 0 && (
+                  <span className="ml-1 font-mono text-[10px] text-accent">{noteMentions.length}</span>
+                )}
+              </TabsTrigger>
+            )}
+          </TabsList>
+        </div>
+        )}
 
-          <TabsContent value="notas" className="flex flex-col gap-3">
-            {(() => {
-              const total = refs.length + studyNotes.length + footnotes.length;
-              const loading = studyLoading || refsLoading;
-              const counts: Record<NotasFilter, number> = {
-                todos: total,
-                estudo: studyNotes.length,
-                rodape: footnotes.length,
-                refs: refs.length,
-              };
-              const filterLabels: Record<NotasFilter, string> = {
-                todos: "Tudo",
-                estudo: "Estudo",
-                rodape: "Rodapé",
-                refs: "Referências",
-              };
-              // Only offer a filter for kinds that exist here; with one kind
-              // (or none) the chips would be noise.
-              const kinds = (["estudo", "rodape", "refs"] as const).filter((k) => counts[k] > 0);
-              const filter: NotasFilter = notasFilter !== "todos" && counts[notasFilter] === 0 ? "todos" : notasFilter;
-              const show = (kind: Exclude<NotasFilter, "todos">) => filter === "todos" || filter === kind;
-              const showSourceToggle = filter === "todos" || filter === "refs";
+        <TabsContent value="notas" className="flex flex-col gap-3">
+          {(() => {
+            const total = refs.length + studyNotes.length + footnotes.length;
+            const loading = studyLoading || refsLoading;
+            const counts: Record<NotasFilter, number> = {
+              todos: total,
+              estudo: studyNotes.length,
+              rodape: footnotes.length,
+              refs: refs.length,
+            };
+            const filterLabels: Record<NotasFilter, string> = {
+              todos: "Tudo",
+              estudo: "Estudo",
+              rodape: "Rodapé",
+              refs: "Referências",
+            };
+            // Only offer a filter for kinds that exist here; with one kind
+            // (or none) the chips would be noise.
+            const kinds = (["estudo", "rodape", "refs"] as const).filter((k) => counts[k] > 0);
+            const filter: NotasFilter = notasFilter !== "todos" && counts[notasFilter] === 0 ? "todos" : notasFilter;
+            const show = (kind: Exclude<NotasFilter, "todos">) => filter === "todos" || filter === kind;
+            const showSourceToggle = filter === "todos" || filter === "refs";
 
-              return (
-                <>
-                  {(kinds.length > 1 || showSourceToggle) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {kinds.length > 1 &&
-                        (["todos", ...kinds] as NotasFilter[]).map((option) => (
+            return (
+              <>
+                {(kinds.length > 1 || showSourceToggle) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {kinds.length > 1 &&
+                      (["todos", ...kinds] as NotasFilter[]).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setNotasFilter(option)}
+                          aria-pressed={filter === option}
+                          className={cn(
+                            "rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.04em] transition-colors",
+                            filter === option
+                              ? "bg-primary/[0.18] text-accent"
+                              : "bg-secondary text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {filterLabels[option]}
+                          <span className="ml-1 opacity-70">{counts[option]}</span>
+                        </button>
+                      ))}
+                    {showSourceToggle && (
+                      <div className="ml-auto flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
+                        {(Object.keys(CROSS_REFERENCE_SOURCE_LABELS) as CrossReferenceSource[]).map((option) => (
                           <button
                             key={option}
                             type="button"
-                            onClick={() => setNotasFilter(option)}
-                            aria-pressed={filter === option}
+                            onClick={() => onChangeRefsSource(option)}
+                            aria-pressed={refsSource === option}
                             className={cn(
-                              "rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.04em] transition-colors",
-                              filter === option
+                              "rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.04em] transition-colors",
+                              refsSource === option
                                 ? "bg-primary/[0.18] text-accent"
-                                : "bg-secondary text-muted-foreground hover:text-foreground"
+                                : "text-muted-foreground hover:text-foreground"
                             )}
                           >
-                            {filterLabels[option]}
-                            <span className="ml-1 opacity-70">{counts[option]}</span>
+                            {CROSS_REFERENCE_SOURCE_LABELS[option]}
                           </button>
                         ))}
-                      {showSourceToggle && (
-                        <div className="ml-auto flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-                          {(Object.keys(CROSS_REFERENCE_SOURCE_LABELS) as CrossReferenceSource[]).map((option) => (
-                            <button
-                              key={option}
-                              type="button"
-                              onClick={() => onChangeRefsSource(option)}
-                              aria-pressed={refsSource === option}
-                              className={cn(
-                                "rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.04em] transition-colors",
-                                refsSource === option
-                                  ? "bg-primary/[0.18] text-accent"
-                                  : "text-muted-foreground hover:text-foreground"
-                              )}
-                            >
-                              {CROSS_REFERENCE_SOURCE_LABELS[option]}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {refsTruncated && show("refs") && (
-                    <p className="text-[11.5px] leading-snug text-muted-foreground">
-                      Capítulo com muitas referências — mostrando as primeiras {refs.length}. Toque num
-                      versículo para ver todas as dele.
-                    </p>
-                  )}
-
-                  {total === 0 ? (
-                    loading ? (
-                      <BibleStudyRowsSkeleton />
-                    ) : (
-                      <EmptyHint>
-                        {whole
-                          ? "Este capítulo não tem notas, rodapés nem referências."
-                          : "Este versículo não tem notas, rodapés nem referências."}
-                      </EmptyHint>
-                    )
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      {notasByVerse.verses.map((verse) => {
-                        const key = verse === null ? "sup" : String(verse);
-                        const study = show("estudo") ? (notasByVerse.study.get(verse) ?? []) : [];
-                        const notes = show("rodape") ? (notasByVerse.footnotes.get(verse) ?? []) : [];
-                        const verseRefs = show("refs") ? (notasByVerse.refs.get(verse) ?? []) : [];
-                        if (study.length + notes.length + verseRefs.length === 0) return null;
-                        const refsOpen = filter === "refs" || openRefVerses.has(key);
-
-                        return (
-                          <div key={key} className="flex flex-col gap-1.5">
-                            {whole && <VerseHeading verse={verse} onClick={narrow(verse)} />}
-
-                            {study.map((note) => (
-                              <div key={note.id} className="rounded-2xl bg-secondary px-4 py-3">
-                                <StudyHtml html={note.contentHtml} />
-                              </div>
-                            ))}
-
-                            {notes.length > 0 && (
-                              <ul className="flex flex-col gap-1.5">
-                                {notes.map((footnote, index) => (
-                                  <li key={footnote.id} className="flex gap-2.5 rounded-2xl bg-secondary px-4 py-3">
-                                    {/* Numbered by position within the verse — the stored
-                                        `index` is sequential per BOOK (it mirrors the
-                                        source's data-fnid), so showing it raw would print
-                                        "389" next to the last footnote of Genesis. */}
-                                    <span className="mt-0.5 font-mono text-[10px] text-accent">{index + 1}</span>
-                                    <StudyHtml html={footnote.contentHtml} />
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-
-                            {verseRefs.length > 0 && (
-                              <div className="flex flex-col gap-1.5">
-                                {filter !== "refs" && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setOpenRefVerses((prev) => {
-                                        const next = new Set(prev);
-                                        if (next.has(key)) next.delete(key);
-                                        else next.add(key);
-                                        return next;
-                                      })
-                                    }
-                                    aria-expanded={refsOpen}
-                                    className="flex items-center gap-1.5 self-start rounded-full bg-secondary px-3 py-1.5 font-mono text-[10.5px] tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground"
-                                  >
-                                    Referências
-                                    <span className="text-accent">{verseRefs.length}</span>
-                                    <ChevronDown className={cn("size-3 transition-transform", refsOpen && "rotate-180")} />
-                                  </button>
-                                )}
-                                {refsOpen && (
-                                  <BibleReferencesList
-                                    refs={verseRefs}
-                                    books={books}
-                                    onSelectReference={onSelectReference}
-                                    cacheKeyPrefix={`v${key}-`}
-                                  />
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </TabsContent>
-
-          <TabsContent value="videos" className="flex flex-col gap-4">
-            {videosLoading ? (
-              <BibleStudyVideosSkeleton />
-            ) : videos.length === 0 ? (
-              <EmptyHint>
-                {whole
-                  ? "Nenhum vídeo do JW.org cita este capítulo."
-                  : "Nenhum vídeo do JW.org cita este versículo."}
-              </EmptyHint>
-            ) : (
-              <>
-                {themeVideos.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="font-mono text-[10.5px] tracking-[0.04em] text-accent">
-                      tema do vídeo
-                    </span>
-                    {themeVideos.map((video) => (
-                      <VideoRow
-                        key={`title-${video.videoId}`}
-                        video={video}
-                        chapter={chapter}
-                        expanded={openVideoId === video.videoId}
-                        onToggle={() =>
-                          setOpenVideoId(openVideoId === video.videoId ? null : video.videoId)
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {mentionVideos.length > 0 && (
-                  // A chave inclui o escopo para que trocar de capítulo ou de
-                  // versículo remonte a lista e volte a mostrá-la recolhida —
-                  // sem precisar de um efeito só para zerar esse estado.
-                  <MentionList
-                    key={`${bookName}-${chapter}-${selectedVerse ?? (verseRange ? `${verseRange.from}-${verseRange.to}` : "all")}`}
-                    videos={mentionVideos}
-                    chapter={chapter}
-                    openVideoId={openVideoId}
-                    onToggleVideo={(videoId) =>
-                      setOpenVideoId(openVideoId === videoId ? null : videoId)
-                    }
-                  />
-                )}
-              </>
-            )}
-          </TabsContent>
-
-          <TabsContent value="guia">
-            {researchGuideLoading ? (
-              <BibleStudyRowsSkeleton />
-            ) : researchGuideEntries.length === 0 ? (
-              <EmptyHint>
-                {whole
-                  ? "O Guia de Pesquisa não tem citações para este capítulo."
-                  : "O Guia de Pesquisa não tem citações para este versículo."}
-              </EmptyHint>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {researchGuideGroups.map((group) => (
-                  <div key={group.verse ?? "sup"} className="flex flex-col gap-1.5">
-                    {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                    {group.items.map((entry, index) => (
-                      <div key={`${group.verse ?? "sup"}-${index}`} className="rounded-2xl bg-secondary px-4 py-3">
-                        <StudyHtml html={entry.contentHtml} />
                       </div>
-                    ))}
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="highlights" className="flex flex-col gap-3">
-            {activeHighlight && (
-              <div className="flex flex-col gap-3 rounded-2xl bg-secondary px-4 py-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] tracking-[0.04em] text-accent">Destaque</span>
-                  <button
-                    type="button"
-                    onClick={onCloseActiveHighlight}
-                    aria-label="Fechar destaque"
-                    className="rounded-full p-1 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-                {activeHighlight.text && (
-                  <blockquote className="rounded-xl border-l-2 border-accent/50 bg-surface px-3 py-2 text-[13px] italic leading-relaxed text-muted-foreground">
-                    “{activeHighlight.text}”
-                  </blockquote>
                 )}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[11.5px] text-muted-foreground">Cor do destaque</span>
-                  <div className="flex items-center gap-1.5">
-                    {Object.keys(JWLIBRARY_HIGHLIGHT_COLORS).map((index) => (
-                  <HighlightSwatch
-                    key={index}
-                    size="md"
-                    colorIndex={Number(index)}
-                    selected={activeHighlight.colorIndex === Number(index)}
-                    onClick={() => onColorChangeActiveHighlight?.(Number(index))}
-                  />
-                ))}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onAddNoteToActiveHighlight}
-                    className="flex items-center gap-1.5 self-start rounded-full px-2 py-1.5 text-[13px] text-accent transition-colors hover:bg-accent/10"
-                  >
-                    <Plus className="size-3.5" />
-                    Adicionar nota
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteHighlight(true)}
-                    className="flex items-center gap-1.5 self-start rounded-full px-2 py-1.5 text-[13px] text-destructive transition-colors hover:bg-destructive/10"
-                  >
-                    <Trash2 className="size-3.5" />
-                    Excluir destaque
-                  </button>
-                </div>
-              </div>
-            )}
 
-            {personalNotes.length === 0 ? (
-              <EmptyHint>
-                {whole
-                  ? "Este capítulo não tem highlights com notas."
-                  : "Este versículo não tem highlights com notas."}
-              </EmptyHint>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {personalNoteGroups.map((group) => (
-                  <div key={group.verse ?? "sup"} className="flex flex-col gap-1.5">
-                    {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                    {group.items.map((note) => {
-                      const expanded = expandedNoteId === note.id;
+                {refsTruncated && show("refs") && (
+                  <p className="text-[11.5px] leading-snug text-muted-foreground">
+                    Capítulo com muitas referências — mostrando as primeiras {refs.length}. Toque num
+                    versículo para ver todas as dele.
+                  </p>
+                )}
+
+                {total === 0 ? (
+                  loading ? (
+                    <BibleStudyRowsSkeleton />
+                  ) : (
+                    <EmptyHint>
+                      {whole
+                        ? "Este capítulo não tem notas, rodapés nem referências."
+                        : "Este versículo não tem notas, rodapés nem referências."}
+                    </EmptyHint>
+                  )
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {notasByVerse.verses.map((verse) => {
+                      const key = verse === null ? "sup" : String(verse);
+                      const study = show("estudo") ? (notasByVerse.study.get(verse) ?? []) : [];
+                      const notes = show("rodape") ? (notasByVerse.footnotes.get(verse) ?? []) : [];
+                      const verseRefs = show("refs") ? (notasByVerse.refs.get(verse) ?? []) : [];
+                      if (study.length + notes.length + verseRefs.length === 0) return null;
+                      const refsOpen = filter === "refs" || openRefVerses.has(key);
+
                       return (
-                        <div key={note.id} className="rounded-2xl bg-secondary px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => setExpandedNoteId(expanded ? null : note.id)}
-                            className="flex w-full flex-col gap-1 text-left"
-                          >
-                            {note.title && (
-                              <span className="text-[13px] font-medium text-foreground/90">{note.title}</span>
-                            )}
-                            {/* note.content is Tiptap HTML (or plain text
-                                imported from JW Library) — never raw text, so
-                                the collapsed preview strips tags instead of
-                                printing them literally. */}
-                            {!expanded && note.content && (
-                              <span className="line-clamp-3 whitespace-pre-line text-[13px] leading-relaxed text-muted-foreground">
-                                {bodyToPlainText(note.content)}
-                              </span>
-                            )}
-                          </button>
-                          {expanded && (
-                            <>
-                              {note.content && (
-                                <div
-                                  className="mt-1 text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2"
-                                  dangerouslySetInnerHTML={{
-                                    __html: DOMPurify.sanitize(note.content, { USE_PROFILES: { html: true } }),
-                                  }}
+                        <div key={key} className="flex flex-col gap-1.5">
+                          {whole && <VerseHeading verse={verse} onClick={narrow(verse)} />}
+
+                          {study.map((note) => (
+                            <div key={note.id} className="rounded-2xl bg-secondary px-4 py-3">
+                              <StudyHtml html={note.contentHtml} />
+                            </div>
+                          ))}
+
+                          {notes.length > 0 && (
+                            <ul className="flex flex-col gap-1.5">
+                              {notes.map((footnote, index) => (
+                                <li key={footnote.id} className="flex gap-2.5 rounded-2xl bg-secondary px-4 py-3">
+                                  {/* Numbered by position within the verse — the stored
+                                      `index` is sequential per BOOK (it mirrors the
+                                      source's data-fnid), so showing it raw would print
+                                      "389" next to the last footnote of Genesis. */}
+                                  <span className="mt-0.5 font-mono text-[10px] text-accent">{index + 1}</span>
+                                  <StudyHtml html={footnote.contentHtml} />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {verseRefs.length > 0 && (
+                            <div className="flex flex-col gap-1.5">
+                              {filter !== "refs" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenRefVerses((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(key)) next.delete(key);
+                                      else next.add(key);
+                                      return next;
+                                    })
+                                  }
+                                  aria-expanded={refsOpen}
+                                  className="flex items-center gap-1.5 self-start rounded-full bg-secondary px-3 py-1.5 font-mono text-[10.5px] tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground"
+                                >
+                                  Referências
+                                  <span className="text-accent">{verseRefs.length}</span>
+                                  <ChevronDown className={cn("size-3 transition-transform", refsOpen && "rotate-180")} />
+                                </button>
+                              )}
+                              {refsOpen && (
+                                <BibleReferencesList
+                                  refs={verseRefs}
+                                  books={books}
+                                  onSelectReference={onSelectReference}
+                                  cacheKeyPrefix={`v${key}-`}
                                 />
                               )}
-                              <div className="mt-2 flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onEditPersonalNote(note)}
-                                  aria-label="Editar nota"
-                                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-                                >
-                                  <Pencil className="size-3.5" />
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteNote(note)}
-                                  aria-label="Excluir nota"
-                                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-destructive transition-colors hover:bg-destructive/10"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                  Excluir
-                                </button>
-                              </div>
-                            </>
+                            </div>
                           )}
                         </div>
                       );
                     })}
                   </div>
-                ))}
-              </div>
-            )}
-          </TabsContent>
+                )}
+              </>
+            );
+          })()}
+        </TabsContent>
 
-          <TabsContent value="pessoal" className="flex flex-col gap-3">
-            {noteMentionsLoading && visibleMentions.length === 0 ? (
-              <BibleStudyRowsSkeleton />
-            ) : visibleMentions.length === 0 ? (
-              <EmptyHint>
-                {whole
-                  ? "Nenhuma das suas notas cita este capítulo."
-                  : "Nenhuma das suas notas cita este versículo."}
-              </EmptyHint>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {mentionGroups.map((group) => (
-                  <div key={group.verse ?? "chapter"} className="flex flex-col gap-1.5">
-                    {whole &&
-                      (group.verse === null ? (
-                        <span className="font-mono text-[11px] tracking-[0.04em] text-accent">capítulo inteiro</span>
-                      ) : (
-                        <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />
-                      ))}
-                    {group.items.map((mention, index) => (
-                      <button
-                        key={`${mention.noteId}-${group.verse ?? "c"}-${index}`}
-                        type="button"
-                        onClick={() => onOpenNote?.(mention)}
-                        className="flex w-full flex-col gap-1 rounded-2xl bg-secondary px-4 py-3 text-left transition-colors hover:bg-surface"
-                      >
-                        <span className="text-[13px] font-medium text-foreground/90">
-                          {mention.title || "Sem título"}
-                        </span>
-                        {mention.snippet && (
-                          <span className="line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">
-                            {mention.snippet}
-                          </span>
-                        )}
-                        {!whole && mention.verse === null && (
-                          <span className="font-mono text-[10px] text-accent">cita o capítulo todo</span>
-                        )}
-                      </button>
+        <TabsContent value="videos" className="flex flex-col gap-4">
+          {videosLoading ? (
+            <BibleStudyVideosSkeleton />
+          ) : videos.length === 0 ? (
+            <EmptyHint>
+              {whole
+                ? "Nenhum vídeo do JW.org cita este capítulo."
+                : "Nenhum vídeo do JW.org cita este versículo."}
+            </EmptyHint>
+          ) : (
+            <>
+              {themeVideos.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-mono text-[10.5px] tracking-[0.04em] text-accent">
+                    tema do vídeo
+                  </span>
+                  {themeVideos.map((video) => (
+                    <VideoRow
+                      key={`title-${video.videoId}`}
+                      video={video}
+                      chapter={chapter}
+                      expanded={openVideoId === video.videoId}
+                      onToggle={() =>
+                        setOpenVideoId(openVideoId === video.videoId ? null : video.videoId)
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
+              {mentionVideos.length > 0 && (
+                // A chave inclui o escopo para que trocar de capítulo ou de
+                // versículo remonte a lista e volte a mostrá-la recolhida —
+                // sem precisar de um efeito só para zerar esse estado.
+                <MentionList
+                  key={`${bookName}-${chapter}-${selectedVerse ?? (verseRange ? `${verseRange.from}-${verseRange.to}` : "all")}`}
+                  videos={mentionVideos}
+                  chapter={chapter}
+                  openVideoId={openVideoId}
+                  onToggleVideo={(videoId) =>
+                    setOpenVideoId(openVideoId === videoId ? null : videoId)
+                  }
+                />
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="guia">
+          {researchGuideLoading ? (
+            <BibleStudyRowsSkeleton />
+          ) : researchGuideEntries.length === 0 ? (
+            <EmptyHint>
+              {whole
+                ? "O Guia de Pesquisa não tem citações para este capítulo."
+                : "O Guia de Pesquisa não tem citações para este versículo."}
+            </EmptyHint>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {researchGuideGroups.map((group) => (
+                <div key={group.verse ?? "sup"} className="flex flex-col gap-1.5">
+                  {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
+                  {group.items.map((entry, index) => (
+                    <div key={`${group.verse ?? "sup"}-${index}`} className="rounded-2xl bg-secondary px-4 py-3">
+                      <StudyHtml html={entry.contentHtml} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="pessoal" className="flex flex-col gap-3">
+          {noteMentionsLoading && visibleMentions.length === 0 ? (
+            <BibleStudyRowsSkeleton />
+          ) : visibleMentions.length === 0 ? (
+            <EmptyHint>
+              {whole
+                ? "Nenhuma das suas notas cita este capítulo."
+                : "Nenhuma das suas notas cita este versículo."}
+            </EmptyHint>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {mentionGroups.map((group) => (
+                <div key={group.verse ?? "chapter"} className="flex flex-col gap-1.5">
+                  {whole &&
+                    (group.verse === null ? (
+                      <span className="font-mono text-[11px] tracking-[0.04em] text-accent">capítulo inteiro</span>
+                    ) : (
+                      <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />
                     ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
-      </div>
-
-      <ConfirmVault
-        open={confirmDeleteNote !== null}
-        onOpenChange={(next) => {
-          if (!next) setConfirmDeleteNote(null);
-        }}
-        title="Excluir nota?"
-        description="Essa ação não pode ser desfeita."
-        confirmLabel="Excluir"
-        onConfirm={() => {
-          if (confirmDeleteNote) onDeletePersonalNote(confirmDeleteNote);
-          setConfirmDeleteNote(null);
-          setExpandedNoteId(null);
-        }}
-      />
-
-      <ConfirmVault
-        open={confirmDeleteHighlight}
-        onOpenChange={setConfirmDeleteHighlight}
-        title="Excluir destaque?"
-        description="Essa ação não pode ser desfeita."
-        confirmLabel="Excluir"
-        onConfirm={() => {
-          setConfirmDeleteHighlight(false);
-          onDeleteActiveHighlight?.();
-        }}
-      />
-    </>
+                  {group.items.map((mention, index) => (
+                    <button
+                      key={`${mention.noteId}-${group.verse ?? "c"}-${index}`}
+                      type="button"
+                      onClick={() => onOpenNote?.(mention)}
+                      className="flex w-full flex-col gap-1 rounded-2xl bg-secondary px-4 py-3 text-left transition-colors hover:bg-surface"
+                    >
+                      <span className="text-[13px] font-medium text-foreground/90">
+                        {mention.title || "Sem título"}
+                      </span>
+                      {mention.snippet && (
+                        <span className="line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">
+                          {mention.snippet}
+                        </span>
+                      )}
+                      {!whole && mention.verse === null && (
+                        <span className="font-mono text-[10px] text-accent">cita o capítulo todo</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }
 
@@ -1080,9 +865,18 @@ export function BibleStudyPanel({
   researchGuideEntries,
   researchGuideExtracts,
   onOpenGlobalPublication,
+  detail = null,
   ...tabsProps
 }: BibleStudyPanelProps) {
   const [openMention, setOpenMention] = useState<NoteScriptureMention | null>(null);
+  // The tabs stay mounted (hidden) under a detail, so going back finds them where they were.
+  const { ref: tabsRef, save: saveScroll, restore: restoreScroll } = useKeepScroll<HTMLDivElement>();
+  const detailOpen = detail !== null;
+  const wasDetailOpen = useRef(false);
+  useEffect(() => {
+    if (wasDetailOpen.current && !detailOpen) restoreScroll();
+    wasDetailOpen.current = detailOpen;
+  }, [detailOpen, restoreScroll]);
 
   const {
     referenceOpen,
@@ -1111,14 +905,24 @@ export function BibleStudyPanel({
       {/* Was 520 — sized to fit six un-shrunk tabs on one line. Now that the
           tab row scrolls horizontally instead (see BibleStudyTabs), the
           panel itself can go back to the reader's normal side-panel width. */}
-      <JwpubSidePanel open={open} title="Estudo" onClose={onClose} width={380}>
-        <BibleStudyTabs
-          {...tabsProps}
-          researchGuideEntries={researchGuideEntries}
-          onOpenPublicationRef={openPublicationRef}
-          onOpenExtract={onOpenExtract}
-          onOpenNote={setOpenMention}
-        />
+      <JwpubSidePanel
+        open={open}
+        title={detail?.title ?? "Estudo"}
+        onClose={onClose}
+        onBack={detail?.onBack}
+        width={380}
+      >
+        {/* The tap that opens a detail lands in the reader, so the position is noted when the pointer leaves. */}
+        <div ref={tabsRef} onPointerLeave={saveScroll} className={detail ? "hidden" : undefined}>
+          <BibleStudyTabs
+            {...tabsProps}
+            researchGuideEntries={researchGuideEntries}
+            onOpenPublicationRef={openPublicationRef}
+            onOpenExtract={onOpenExtract}
+            onOpenNote={setOpenMention}
+          />
+        </div>
+        {detail?.content}
       </JwpubSidePanel>
 
       <NoteMentionPanel mention={openMention} onClose={() => setOpenMention(null)} />

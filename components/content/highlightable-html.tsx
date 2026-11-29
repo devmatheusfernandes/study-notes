@@ -21,6 +21,8 @@ interface HighlightableHtmlProps {
    */
   onCreateHighlight?: (pid: string, startToken: number, endToken: number, colorIndex: number) => void;
   onPickSpan?: (pid: string, startToken: number, endToken: number, selectedText: string) => void;
+  /** Set while something covers the text: the note squares are positioned by measuring, so they redraw once it shows again. */
+  hidden?: boolean;
 }
 
 /** Roughly half the pill's rendered width, used only to keep it inside the viewport. */
@@ -45,6 +47,7 @@ export function HighlightableHtml({
   onHighlightClick,
   onCreateHighlight,
   onPickSpan,
+  hidden = false,
 }: HighlightableHtmlProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -54,8 +57,8 @@ export function HighlightableHtml({
 
   useEffect(() => {
     const container = containerRef.current;
-    if (container) drawParagraphHighlights(container, highlights);
-  }, [html, highlights]);
+    if (container && !hidden) drawParagraphHighlights(container, highlights);
+  }, [html, highlights, hidden]);
 
   useEffect(() => {
     const container = containerRef.current;

@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
-import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 
 /**
  * Floating reference windows (desktop and tablet): a Bible passage pulled out
@@ -23,7 +22,6 @@ export interface FloatingBibleWindow extends FloatingRect {
   /** Identifies the passage, so asking for the same one again surfaces its window instead of opening a twin. */
   passageKey: string;
   verses: BibleVerseRow[];
-  highlights: BibleVerseHighlight[];
   /** Stacking order — higher is in front. */
   z: number;
   /** Until the user resizes it, the window is as tall as its content (capped to the screen) — `h` is only a placeholder. */
@@ -40,7 +38,7 @@ const CASCADE_STEP = 28;
 interface FloatingWindowsStore {
   windows: FloatingBibleWindow[];
   nextZ: number;
-  openBibleWindow: (passage: { verses: BibleVerseRow[]; highlights: BibleVerseHighlight[] }) => void;
+  openBibleWindow: (passage: { verses: BibleVerseRow[] }) => void;
   close: (id: string) => void;
   focus: (id: string) => void;
   setRect: (id: string, rect: Partial<FloatingRect>) => void;
@@ -73,7 +71,7 @@ export const useFloatingWindowsStore = create<FloatingWindowsStore>((set, get) =
   windows: [],
   nextZ: 1,
 
-  openBibleWindow: ({ verses, highlights }) => {
+  openBibleWindow: ({ verses }) => {
     if (verses.length === 0) return;
     const key = passageKey(verses);
     const existing = get().windows.find((w) => w.passageKey === key);
@@ -97,7 +95,7 @@ export const useFloatingWindowsStore = create<FloatingWindowsStore>((set, get) =
       return {
         windows: [
           ...kept,
-          { id: crypto.randomUUID(), passageKey: key, verses, highlights, ...rect, z: s.nextZ, autoHeight: true },
+          { id: crypto.randomUUID(), passageKey: key, verses, ...rect, z: s.nextZ, autoHeight: true },
         ],
         nextZ: s.nextZ + 1,
       };

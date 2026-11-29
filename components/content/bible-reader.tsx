@@ -26,9 +26,7 @@ import {
 import {
   getBibleChapterHighlights,
   createJwlibraryHighlight,
-  updateJwlibraryHighlightColor,
   deleteJwlibraryHighlight,
-  deleteJwlibraryNote,
   type BibleVerseHighlight,
 } from "@/app/(app)/jwlibrary-actions";
 import { BIBLE_SEARCH_MIN_LENGTH } from "@/lib/bible/search-config";
@@ -38,7 +36,8 @@ import {
   useBibleChapterVideos,
   useBibleResearchGuide,
 } from "@/hooks/use-bible-study-data";
-import { toPersonalNotes } from "@/lib/bible/personal-notes";
+import { JW_MARKS_CHANGED_EVENT } from "@/lib/offline/jwlibrary-outbox";
+import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { BibleBookGrid } from "./bible-book-grid";
 import { BibleChapterGrid } from "./bible-chapter-grid";
 import { BibleChapterView } from "./bible-chapter-view";
@@ -50,7 +49,7 @@ import {
   backfillNoteScriptureRefs,
   type NoteScriptureMention,
 } from "@/app/(app)/note-scripture-actions";
-import { BibleStudyPanel, type BibleStudyTab, type BiblePersonalNote } from "./bible-study-panel";
+import { BibleStudyPanel, type BibleStudyTab } from "./bible-study-panel";
 import { BibleAppendixPage } from "./bible-appendix-surface";
 import {
   GlobalPublicationReader,
@@ -172,9 +171,8 @@ function BibleTopHeader({
  * state, not its own URL. Reading itself mirrors jwpub-reader.tsx closely
  * (chapter switching, highlighting, notes), reusing JwlibraryNoteEditorVault
  * for the actual editing. Unlike jwpub-reader.tsx, this reader has no
- * separate highlight/note viewing panel — the Estudo panel's Pessoal tab
- * (bible-study-panel.tsx) is the one place a highlight or note is viewed,
- * recolored, annotated, or deleted from here.
+ * separate highlight/note panel — tapping a mark or a note's square opens it
+ * inside the Estudo panel, in place of the tabs, with a back button.
  */
 export function BibleReader({
   initialBookOrder,
@@ -236,10 +234,8 @@ export function BibleReader({
   // enterReading resets them on every chapter navigation.
   const [pendingNoteLocation, setPendingNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
   const [highlightNote, setHighlightNote] = useState<EditableJwlibraryNote | null>(null);
-  const [highlightEditMode, setHighlightEditMode] = useState(false);
-  // Clicking a highlight with NO note (a "destaque puro") opens the same
-  // panel in its note-less mode (recolor/add note/delete) instead.
-  const [highlightMark, setHighlightMark] = useState<(BibleVerseHighlight & { text?: string }) | null>(null);
+  // The highlight (with or without a note) open inside the Estudo panel.
+  const [openHighlight, setOpenHighlight] = useState<{ id: string; text?: string } | null>(null);
 
   // --- Busca (header) ---
   //
@@ -337,8 +333,7 @@ export function BibleReader({
       // A highlight/note panel left open from the previous chapter shouldn't
       // follow the reader into the new one showing stale content.
       setHighlightNote(null);
-      setHighlightMark(null);
-      setHighlightEditMode(false);
+      setOpenHighlight(null);
       setPendingNoteLocation(null);
       setScreen("reading");
       const params = new URLSearchParams(searchParams.toString());
@@ -495,6 +490,12 @@ export function BibleReader({
     };
   }, [screen, bookOrder, chapter]);
 
+  // The server turned a queued write down (or caught up): show what is really saved.
+  useEffect(() => {
+    window.addEventListener(JW_MARKS_CHANGED_EVENT, refreshHighlights);
+    return () => window.removeEventListener(JW_MARKS_CHANGED_EVENT, refreshHighlights);
+  }, [refreshHighlights]);
+
   // Footnotes + study notes for the whole chapter, in one request alongside
   // the verses. Fetching per chapter rather than per tapped verse means
   // opening the panel is instant and the in-text markers can be drawn
@@ -537,7 +538,11 @@ export function BibleReader({
   const [studyOpen, setStudyOpen] = useState(false);
   const [studyTab, setStudyTab] = useState<BibleStudyTab>("notas");
 
-  const handleVerseSelected = useCallback((verse: number) => setSelectedVerse(verse), []);
+  const handleVerseSelected = useCallback((verse: number) => {
+    // Moving on to a verse leaves whatever mark was open in the panel.
+    setOpenHighlight(null);
+    setSelectedVerse(verse);
+  }, []);
 
   // The user's own notes that cite this chapter (the Pessoal tab). Keyed by
   // chapter so a slow response for the previous one can't show up under the
@@ -589,6 +594,7 @@ export function BibleReader({
   } = useBibleResearchGuide(studyParams);
 
   const handleOpenStudy = useCallback((verse: number, tab: BibleStudyTab) => {
+    setOpenHighlight(null);
     setSelectedVerse(verse);
     setStudyTab(tab);
     setStudyOpen(true);
@@ -610,56 +616,6 @@ export function BibleReader({
     () => (selectedVerse === null ? studyNotes : studyNotes.filter((n) => n.verse === selectedVerse)),
     [studyNotes, selectedVerse]
   );
-
-  // The user's own annotations (typed directly here, or imported from a
-  // .jwlibrary backup) for this chapter — `highlights` already carries them
-  // (see getBibleChapterHighlights), so this is just the subset that has a
-  // note attached, reshaped for the study panel's "Pessoal" tab instead of
-  // needing a whole separate sidebar just to list them.
-  const panelPersonalNotes = useMemo(() => toPersonalNotes(highlights, selectedVerse), [highlights, selectedVerse]);
-
-  // Clicking a note-less highlight used to open its own third sidebar
-  // (JwlibraryHighlightNotePanel's note-less branch) — same redundancy as
-  // handleViewHighlightNote below, since the Estudo panel's Pessoal tab is
-  // now where every highlight/note (with or without a note) is viewed. This
-  // just scopes that panel to the highlight's verse and keeps it (as
-  // `highlightMark`) around for the recolor/add-note/delete controls the
-  // Pessoal tab renders for it — see BibleStudyPanel's `activeHighlight`.
-  const openHighlightMark = useCallback((mark: (BibleVerseHighlight & { text?: string }) | null) => {
-    setHighlightMark(mark);
-    setHighlightNote(null);
-    setHighlightEditMode(false);
-    if (mark) {
-      setSelectedVerse(mark.verse);
-      setStudyTab("highlights");
-      setStudyOpen(true);
-    }
-  }, []);
-
-  const handleHighlightMarkColorChange = useCallback(
-    (colorIndex: number) => {
-      if (!highlightMark) return;
-      const id = highlightMark.id;
-      // Local patch, no refetch — matches handleCreateHighlight's optimistic
-      // pattern above.
-      setHighlightMark((prev) => (prev ? { ...prev, colorIndex } : prev));
-      setHighlights((prev) => prev.map((h) => (h.id === id ? { ...h, colorIndex } : h)));
-      void updateJwlibraryHighlightColor(id, colorIndex).then((result) => {
-        if (result.error) notify.error("Não foi possível trocar a cor", result.error);
-      });
-    },
-    [highlightMark]
-  );
-
-  const handleDeleteHighlightMark = useCallback(() => {
-    if (!highlightMark) return;
-    const id = highlightMark.id;
-    setHighlights((prev) => prev.filter((h) => h.id !== id));
-    setHighlightMark(null);
-    void deleteJwlibraryHighlight(id).then((result) => {
-      if (result.error) notify.error("Não foi possível excluir o destaque", result.error);
-    });
-  }, [highlightMark]);
 
   const handlePickVerseSpan = useCallback(
     (verse: number, startToken: number, endToken: number, selectedText?: string) => {
@@ -747,66 +703,80 @@ export function BibleReader({
     [bookOrder, chapter, highlights]
   );
 
-  // "Adicionar nota" inside the note-less highlight panel — opens the full
-  // editor vault attached to that highlight's existing UserMark.
-  const handleAddNoteToHighlight = useCallback(() => {
-    if (!highlightMark) return;
-    setPendingNoteLocation({
-      blockType: 2,
-      blockIdentifier: highlightMark.verse,
-      location: {
-        bookNumber: bookOrder,
-        chapterNumber: chapter,
-        keySymbol: "nwtsty", // see the comment on the identical field above
-        mepsLanguage: null,
-        issueTagNumber: null,
-        mepsDocumentId: null,
-        track: null,
-        locationType: 0,
-      },
-      label: `${currentBook?.book ?? ""} ${chapter}:${highlightMark.verse}`,
-      existingUserMarkId: highlightMark.id,
-      initialColorIndex: highlightMark.colorIndex,
-    });
-    setHighlightMark(null);
-  }, [highlightMark, bookOrder, chapter, currentBook]);
-
-  // Clicking a highlight/marker that already has a note used to open a
-  // third sidebar (JwlibraryHighlightNotePanel's "note" branch) stacked on
-  // top of the Estudo panel — but the Estudo panel already has a "Pessoal"
-  // tab listing exactly this note, so that extra panel was redundant.
-  // Instead, just scope the Estudo panel to this note's verse and switch it
-  // to that tab; the note itself is expandable there (see BibleStudyPanel).
-  const [focusNote, setFocusNote] = useState<{ id: string } | null>(null);
-  const handleViewHighlightNote = useCallback((note: { id: string; verse: number }) => {
-    setHighlightMark(null);
-    setFocusNote({ id: note.id });
-    setSelectedVerse(note.verse);
-    setStudyTab("highlights");
+  // A tap on a mark or a note's square opens it in the Estudo panel.
+  const showHighlight = useCallback((id: string, verse: number, text?: string) => {
+    setOpenHighlight({ id, text });
+    setSelectedVerse(verse);
     setStudyOpen(true);
   }, []);
 
-  // "Editar" on a note inside the Pessoal tab — opens the same full editor
-  // vault the note-less highlight panel's "Adicionar nota" uses.
-  const handleEditPersonalNote = useCallback((note: BiblePersonalNote) => {
-    setHighlightNote({ id: note.id, title: note.title, content: note.content, userMarkId: note.userMarkId, colorIndex: note.colorIndex });
-    setHighlightEditMode(true);
-  }, []);
+  const openHighlightMark = useCallback(
+    (mark: BibleVerseHighlight & { text?: string }) => showHighlight(mark.id, mark.verse, mark.text),
+    [showHighlight]
+  );
 
-  // "Excluir" on a note inside the Pessoal tab — same optimistic local
-  // patch as JwlibraryHighlightNotePanel's own note delete (see its
-  // handleDelete): the underlying UserMark (if any) keeps existing with no
-  // note, a highlight-less note entry disappears entirely.
-  const handleDeletePersonalNote = useCallback((note: BiblePersonalNote) => {
-    setHighlights((prev) =>
-      prev
-        .map((h) => (h.note?.id === note.id ? { ...h, note: null } : h))
-        .filter((h) => h.colorIndex !== null || h.note !== null)
-    );
-    void deleteJwlibraryNote(note.id).then((result) => {
-      if (result.error) notify.error("Não foi possível excluir a nota", result.error);
-    });
-  }, []);
+  const handleViewHighlightNote = useCallback(
+    (note: { id: string; verse: number }) => {
+      const highlight = highlights.find((h) => h.note?.id === note.id);
+      if (highlight) showHighlight(highlight.id, note.verse);
+    },
+    [highlights, showHighlight]
+  );
+
+  // Gone with its chapter or once deleted, which also closes the detail.
+  const shown = openHighlight ? highlights.find((h) => h.id === openHighlight.id) : undefined;
+  const shownNote = shown?.note
+    ? { ...shown.note, userMarkId: shown.colorIndex !== null ? shown.id : null, colorIndex: shown.colorIndex }
+    : null;
+
+  const highlightDetail = shown
+    ? {
+        title: shown.note ? "Nota" : "Destaque",
+        onBack: () => setOpenHighlight(null),
+        content: (
+          <JwlibraryHighlightDetail
+            key={shown.note?.id ?? shown.id}
+            note={shownNote}
+            highlightId={shown.colorIndex !== null ? shown.id : null}
+            colorIndex={shown.colorIndex}
+            highlightText={openHighlight?.text}
+            onEdit={() => setHighlightNote(shownNote)}
+            onAddNote={() =>
+              setPendingNoteLocation({
+                blockType: 2,
+                blockIdentifier: shown.verse,
+                location: {
+                  bookNumber: bookOrder,
+                  chapterNumber: chapter,
+                  keySymbol: "nwtsty", // see the comment on the identical field above
+                  mepsLanguage: null,
+                  issueTagNumber: null,
+                  mepsDocumentId: null,
+                  track: null,
+                  locationType: 0,
+                },
+                label: `${currentBook?.book ?? ""} ${chapter}:${shown.verse}`,
+                existingUserMarkId: shown.id,
+                initialColorIndex: shown.colorIndex,
+              })
+            }
+            onColorChanged={(colorIndex) =>
+              setHighlights((prev) => prev.map((h) => (h.id === shown.id ? { ...h, colorIndex } : h)))
+            }
+            onDeleted={() => {
+              // Deleting a note leaves its highlight; a note with no highlight goes entirely.
+              setHighlights((prev) =>
+                prev.flatMap((h) => {
+                  if (h.id !== shown.id) return [h];
+                  return shown.note && h.colorIndex !== null ? [{ ...h, note: null }] : [];
+                })
+              );
+              setOpenHighlight(null);
+            }}
+          />
+        ),
+      }
+    : null;
 
   // Cada tela monta seu próprio cabeçalho, então estas quatro props de busca
   // vão para todas elas — juntas num objeto para não repetir a mesma lista em
@@ -996,7 +966,11 @@ export function BibleReader({
           openPublication(symbol, documentId);
         }}
         open={studyOpen}
-        onClose={() => setStudyOpen(false)}
+        onClose={() => {
+          setStudyOpen(false);
+          setOpenHighlight(null);
+        }}
+        detail={highlightDetail}
         tab={studyTab}
         onTabChange={setStudyTab}
         bookName={currentBook?.book ?? ""}
@@ -1021,29 +995,19 @@ export function BibleReader({
         researchGuideEntries={panelResearchGuide}
         researchGuideExtracts={researchGuideExtracts}
         researchGuideLoading={isLoadingResearchGuide}
-        personalNotes={panelPersonalNotes}
         noteMentions={noteMentions}
         noteMentionsLoading={noteMentionsLoading}
-        onEditPersonalNote={handleEditPersonalNote}
-        onDeletePersonalNote={handleDeletePersonalNote}
-        focusNote={focusNote}
-        activeHighlight={highlightMark}
-        onCloseActiveHighlight={() => setHighlightMark(null)}
-        onAddNoteToActiveHighlight={handleAddNoteToHighlight}
-        onColorChangeActiveHighlight={handleHighlightMarkColorChange}
-        onDeleteActiveHighlight={handleDeleteHighlightMark}
       />
 
       <JwlibraryNoteEditorVault
-        open={pendingNoteLocation !== null || (highlightNote !== null && highlightEditMode)}
+        open={pendingNoteLocation !== null || highlightNote !== null}
         onOpenChange={(next) => {
           if (!next) {
             setPendingNoteLocation(null);
             setHighlightNote(null);
-            setHighlightEditMode(false);
           }
         }}
-        note={highlightEditMode ? highlightNote : null}
+        note={highlightNote}
         prefilledLocation={pendingNoteLocation}
         onSaved={refreshHighlights}
         onHighlightColorChanged={(userMarkId, colorIndex) => {
