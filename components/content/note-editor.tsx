@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowLeft, AudioLines, FileDown, ImagePlus, ListTree, Lock, Maximize2, Minimize2, PenLine, Pin, Search, Share, Users } from "lucide-react";
+import { ArrowLeft, AudioLines, ImagePlus, ListTree, Lock, Maximize2, Minimize2, PenLine, Search, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/toaster";
@@ -22,8 +22,7 @@ import { NoteAudioPlayer, NoteTranscriptPanel } from "@/components/content/note-
 import { useNotesStore } from "@/lib/store/notes-store";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
-import { bodyToPlainText } from "@/lib/note-preview";
-import { shareFile, shareNote } from "@/lib/share";
+import { shareFile } from "@/lib/share";
 import { useHydrated } from "@/components/providers/store-hydration";
 import { useAudioRecorder, type Recording } from "@/hooks/use-audio-recorder";
 import { createClient } from "@/lib/supabase/client";
@@ -56,7 +55,6 @@ import { useCollabDoc, COLLAB_TITLE_FIELD } from "@/lib/collab/use-collab-doc";
 import { useSharedStore } from "@/lib/store/shared-store";
 import { ownSharedNoteIds } from "@/lib/collab/shared-ids";
 import { lockedNoteIds } from "@/lib/lock/locked";
-import { ShareVault } from "@/components/content/share-vault";
 import { createNoteInSharedFolder } from "@/app/(app)/shares-actions";
 import { setSharedReferenceContext } from "@/lib/notes/reference-resolver";
 
@@ -118,7 +116,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   const notes = useNotesStore((s) => s.notes);
   const addNote = useNotesStore((s) => s.addNote);
   const updateNote = useNotesStore((s) => s.updateNote);
-  const togglePin = useNotesStore((s) => s.togglePin);
   const fullscreen = useFullscreen();
   const saveDrawingStrokes = useNotesStore((s) => s.saveDrawingStrokes);
 
@@ -163,10 +160,9 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   );
   const knownShared = !!createdId && (createdId in collabRoles || ownShared);
   // A note born in this editor never switches to collaborative mode under the
-  // user's fingers (the server may not even have it yet) — only sharing it from
-  // here does. It opens collaboratively the next time.
-  const [sharedFromHere, setSharedFromHere] = useState(false);
-  const collab = useCollabDoc(noteId || sharedFromHere ? (createdId ?? undefined) : undefined, { knownShared });
+  // user's fingers (the server may not even have it yet). It opens
+  // collaboratively the next time.
+  const collab = useCollabDoc(noteId ? (createdId ?? undefined) : undefined, { knownShared });
   // While the server check is in flight, an existing note that MIGHT be shared
   // shows the skeleton rather than the ordinary editor — which would open
   // empty (or with a stale copy) and then visibly swap. "Might": the shared
@@ -185,7 +181,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   const collabReady = collab.status === "ready" && !!collab.doc && !!collab.provider;
   const isOwner = !inCollab || collab.role === "owner";
   const canWrite = !inCollab || collab.role === "owner" || collab.role === "editor";
-  const [shareOpen, setShareOpen] = useState(false);
   const applyCollabSnapshot = useNotesStore((s) => s.applyCollabSnapshot);
 
   // ── New note inside a shared folder ──────────────────────────────────────
@@ -767,22 +762,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
     setTranscriptOpen(true);
   }
 
-  const [exportingPdf, setExportingPdf] = useState(false);
-  async function exportPdf() {
-    if (exportingPdf) return;
-    setExportingPdf(true);
-    try {
-      const { noteToPdfFile } = await import("@/lib/note-pdf");
-      const file = await noteToPdfFile(title.trim() || "Nova nota", body);
-      const result = await shareFile(file, title.trim() || "Nota");
-      if (result === "downloaded") notify.success("PDF gerado", "O arquivo foi baixado.");
-    } catch {
-      notify.error("Não foi possível gerar o PDF", "Tente novamente.");
-    } finally {
-      setExportingPdf(false);
-    }
-  }
-
   async function shareAudio() {
     if (!audioUrl) return;
     try {
@@ -821,7 +800,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   const revealUntilMs = isPlaying || (audioPath !== null && positionMs > 0) ? positionMs : undefined;
 
   const current = createdId ? notes.find((n) => n.id === createdId) : undefined;
-  const pinned = current?.pinned ?? false;
 
   return (
     // Row, not just the main column: the reference panel is a flex sibling
@@ -916,31 +894,10 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
                   : "ml-auto min-w-0 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               )}
             >
-              {/* Sharing and image insert belong to typing — while the pen is
-                  out they'd only crowd the toolbar beside them. */}
+              {/* These belong to typing — while the pen is out they'd only
+                  crowd the toolbar beside them. */}
               {!penMode && (
                 <>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const result = await shareNote(title || "Nova nota", bodyToPlainText(body));
-                      if (result === "copied") notify.success("Copiado", "O conteúdo da nota foi copiado.");
-                    }}
-                    aria-label="Compartilhar nota"
-                    className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  >
-                    <Share className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void exportPdf()}
-                    disabled={exportingPdf}
-                    aria-label="Enviar nota como PDF"
-                    title="Enviar como PDF"
-                    className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                  >
-                    <FileDown className="size-4" />
-                  </button>
                   <button
                     type="button"
                     onClick={() => editorRef.current?.openFind()}
@@ -968,31 +925,16 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
                   <RsvpButton title={title || "Nova nota"} html={body} />
                   {/* Shown at every width: this header has no avatar menu to move it into. */}
                   <HistoryVaultButton className="inline-flex size-9 shrink-0 rounded-full text-muted-foreground" />
+                  {/* Touch only: with a mouse and keyboard an image is dragged in or
+                      pasted, which a phone has no comfortable way to do. */}
                   {canWrite && (
                     <button
                       type="button"
                       onClick={() => editorRef.current?.openImagePicker()}
                       aria-label="Inserir imagem"
-                      className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                      className="hidden rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground pointer-coarse:inline-flex"
                     >
                       <ImagePlus className="size-4" />
-                    </button>
-                  )}
-                  {/* Invite people to this note (owner only, once it exists). */}
-                  {isOwner && createdId && (current?.type ?? "nota") === "nota" && (
-                    <button
-                      type="button"
-                      onClick={() => setShareOpen(true)}
-                      aria-label="Compartilhar com pessoas"
-                      title="Compartilhar com pessoas"
-                      className={cn(
-                        "rounded-full p-2 transition-colors",
-                        inCollab
-                          ? "bg-primary/[0.18] text-accent"
-                          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      )}
-                    >
-                      <Users className="size-4" />
                     </button>
                   )}
                   {/* Recording a voice note used to only be reachable from the
@@ -1056,22 +998,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
                   className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 >
                   {fullscreen.isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-                </button>
-              )}
-              {current && (
-                <button
-                  type="button"
-                  onClick={() => togglePin(current.id)}
-                  aria-label={pinned ? "Desafixar nota" : "Fixar nota"}
-                  aria-pressed={pinned}
-                  className={cn(
-                    "rounded-full p-2 transition-colors",
-                    pinned
-                      ? "bg-primary/[0.18] text-accent"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  )}
-                >
-                  <Pin className={cn("size-4", pinned && "fill-current")} />
                 </button>
               )}
             </div>
@@ -1285,22 +1211,6 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
           setStrokes([]);
         }}
       />
-
-      {createdId && isOwner && (
-        <ShareVault
-          open={shareOpen}
-          onOpenChange={setShareOpen}
-          target={{ noteId: createdId }}
-          name={title.trim() || "Nova nota"}
-          locked={lockedSet.has(createdId)}
-          onShared={() => {
-            // Shared now: flush the last plain edit, then reopen it collaboratively.
-            if (!inCollab) updateNote(createdId, { title: title.trim() || "Nova nota", body });
-            setSharedFromHere(true);
-            setTimeout(() => collab.recheck(), 400);
-          }}
-        />
-      )}
 
       <NoteReferenceSurface
         reference={openReference}

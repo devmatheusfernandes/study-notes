@@ -18,7 +18,10 @@ import {
   Sparkles,
   Tags,
   Users,
+  FileDown,
+  Share,
 } from "lucide-react";
+import { sendNoteAsPdf, sendNoteAsText } from "@/lib/note-send";
 import type { LucideIcon } from "lucide-react";
 import { useIngestProgress } from "@/lib/store/ingest-progress-store";
 import { cn } from "@/lib/utils";
@@ -287,6 +290,9 @@ export function NoteCard({
     </span>
   );
 
+  // Text notes only, and not while hidden by a lock (nothing to send) or in the trash.
+  const canSend = type === "nota" && !masked && !permanentDelete && !isOptimistic;
+
   const hasMenuItems = Boolean(
     (onToggleSelect && !selected) ||
       onTogglePin ||
@@ -298,6 +304,7 @@ export function NoteCard({
       onRestore ||
       onDelete ||
       onShare ||
+      canSend ||
       extraActions.length > 0
   );
   const menu = hasMenuItems && (
@@ -342,6 +349,18 @@ export function NoteCard({
             <Users className="size-4" />
             Compartilhar…
           </DropdownMenuItem>
+        )}
+        {canSend && (
+          <>
+            <DropdownMenuItem onSelect={() => void sendNoteAsPdf(title, body ?? "")}>
+              <FileDown className="size-4" />
+              Enviar como PDF
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void sendNoteAsText(title, body ?? "")}>
+              <Share className="size-4" />
+              Enviar texto
+            </DropdownMenuItem>
+          </>
         )}
         {onToggleLock && (
           <DropdownMenuItem onSelect={onToggleLock}>
