@@ -7,6 +7,7 @@ import { StoreHydration } from "@/components/providers/store-hydration";
 import { DockedChat } from "@/components/chat/docked-chat";
 import { ChatHydration } from "@/components/chat/chat-hydration";
 import { LockProvider } from "@/components/lock/lock-provider";
+import { PublicationConflictHost } from "@/components/content/publication-conflict-host";
 
 // Deliberately synchronous and fetch-free: notes, folders, chats and
 // preferences load client-side (StoreHydration / ChatHydration). Awaiting them
@@ -21,6 +22,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <StoreHydration />
         <ChatHydration />
         <LockProvider />
+        <PublicationConflictHost />
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col"><Suspense>{children}</Suspense></div>
         <DockedChat />

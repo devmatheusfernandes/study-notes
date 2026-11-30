@@ -7,11 +7,15 @@ import {
   requestFileUploadSlots,
   finalizeFileUpload,
   createParseOnlyJwpubNote,
+  replaceJwpubFile,
   type UploadedFile,
 } from "@/app/(app)/files-actions";
 import { createClient } from "@/lib/supabase/client";
 import { ALLOWED_EXTENSIONS, FILES_BUCKET, isParseOnlyJwpub } from "@/lib/storage-config";
 import { ingestJwpubWithFeedback } from "@/lib/jwpub/ingest";
+import { stripYearSuffix } from "@/lib/jwpub/symbol";
+import { findExistingPublications } from "@/app/(app)/jwpub-actions";
+import { usePublicationConflictStore } from "@/lib/store/publication-conflict-store";
 import {
   isNoteImportFile,
   parseFileToNotes,
@@ -88,6 +92,50 @@ async function uploadFilesDirect(allFiles: File[], folderId?: string): Promise<U
   }
 
   return { files: uploaded, error: firstError };
+}
+
+/**
+ * The copies of this `.jwpub` already in the library. Best-effort: a file that
+ * can't be read, or no connection, just uploads the ordinary way (and fails
+ * there, with its own message, if it has to).
+ */
+async function existingCopiesOf(file: File) {
+  try {
+    const { readJwpubMeta } = await import("@/lib/jwpub/parser");
+    const meta = await readJwpubMeta(file);
+    const symbol = stripYearSuffix(meta.symbol, meta.year);
+    return await findExistingPublications({
+      symbol,
+      mepsLanguageIndex: meta.mepsLanguageIndex,
+      issueTagNumber: meta.issueTagNumber,
+      year: symbol === meta.symbol ? null : meta.year,
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Sends the new file (unless it's too big to keep) and swaps it in behind the existing card. */
+async function replacePublicationFile(
+  noteId: string,
+  file: File
+): Promise<{ storagePath?: string; body?: string; error?: string }> {
+  let storagePath: string | null = null;
+
+  if (!isParseOnlyJwpub(file.name, file.size)) {
+    const { slots, error } = await requestFileUploadSlots([{ name: file.name, size: file.size }]);
+    const slot = slots[0];
+    if (error || !slot) return { error: error ?? `Falha ao enviar "${file.name}".` };
+    const { error: putError } = await createClient()
+      .storage.from(FILES_BUCKET)
+      .uploadToSignedUrl(slot.storagePath, slot.token, file, { contentType: ALLOWED_EXTENSIONS.jwpub });
+    if (putError) return { error: `Falha ao enviar "${file.name}".` };
+    storagePath = slot.storagePath;
+  }
+
+  const { body, error } = await replaceJwpubFile(noteId, storagePath, file.size);
+  if (error || body === undefined) return { error: error ?? "Não foi possível atualizar a publicação." };
+  return { storagePath: storagePath ?? undefined, body };
 }
 
 /**
@@ -188,6 +236,7 @@ export function useFileUpload() {
   const setNoteProcessing = useNotesStore((s) => s.setNoteProcessing);
   const setNoteTitle = useNotesStore((s) => s.setNoteTitle);
   const setUploadProgress = useNotesStore((s) => s.setUploadProgress);
+  const setNoteFile = useNotesStore((s) => s.setNoteFile);
   const addNote = useNotesStore((s) => s.addNote);
   const createFolder = useNotesStore((s) => s.createFolder);
 
@@ -227,6 +276,43 @@ export function useFileUpload() {
     return currentParentId;
   }
 
+  async function updatePublication(noteId: string, file: File) {
+    setNoteProcessing(noteId, true);
+    try {
+      const result = await replacePublicationFile(noteId, file);
+      if (result.error || result.body === undefined) {
+        notify.error("Não foi possível atualizar a publicação", result.error);
+        return;
+      }
+      setNoteFile(noteId, { storagePath: result.storagePath, body: result.body });
+      const ingest = await ingestJwpubWithFeedback(file, noteId, file.name, {
+        keepPreviousOnParseFailure: true,
+      });
+      if (ingest.title) setNoteTitle(noteId, ingest.title);
+    } catch {
+      notify.error("Não foi possível atualizar a publicação", "Tente novamente.");
+    } finally {
+      setNoteProcessing(noteId, false);
+    }
+  }
+
+  /**
+   * True when the file needs no ordinary upload: the user chose to update the
+   * copy they already have (started here), or to not send it at all.
+   */
+  async function handledAsExisting(file: File) {
+    if (!file.name.toLowerCase().endsWith(".jwpub")) return false;
+    const copies = await existingCopiesOf(file);
+    if (copies.length === 0) return false;
+
+    const choice = await usePublicationConflictStore.getState().ask({
+      title: copies[0].title,
+      copies: copies.length,
+    });
+    if (choice === "update") void updatePublication(copies[0].noteId, file);
+    return choice !== "keep";
+  }
+
   async function processDiscoveredItems(
     items: DiscoveredFile[],
     targetFolderId?: string
@@ -262,7 +348,7 @@ export function useFileUpload() {
           } catch {
             notify.error(`Falha ao ler o arquivo "${item.file.name}"`);
           }
-        } else {
+        } else if (!(await handledAsExisting(item.file))) {
           const key = itemFolderId ?? "__root__";
           if (!binaryFilesByFolder.has(key)) {
             binaryFilesByFolder.set(key, {

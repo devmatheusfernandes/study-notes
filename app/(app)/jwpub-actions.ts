@@ -87,6 +87,47 @@ function withIssuePeriod(rawTitle: string, issueTagNumber: number | null): strin
   return `${withoutYearSuffix} — ${period}`;
 }
 
+export interface ExistingPublicationCopy {
+  noteId: string;
+  title: string;
+}
+
+/**
+ * Publications already in the caller's library that are the same one as a
+ * file about to be uploaded (newest first), so the upload can offer to update
+ * instead of adding a twin. `year` is only given for a symbol that carried it
+ * ("es26" is stored as "es"), where a different year is a different book; a
+ * revised edition of an ordinary book may change its year and is still the
+ * same publication.
+ */
+export async function findExistingPublications(input: {
+  symbol: string;
+  mepsLanguageIndex: number | null;
+  issueTagNumber: number | null;
+  year: number | null;
+}): Promise<ExistingPublicationCopy[]> {
+  const { supabase, user } = await requireUser();
+  if (!user || !input.symbol) return [];
+
+  const { data } = await supabase
+    .from("jwpub_publications")
+    .select("note_id, title, meps_language_index, issue_tag_number, year, notes!inner(status)")
+    .eq("user_id", user.id)
+    .eq("symbol", input.symbol)
+    .eq("status", "ready")
+    .neq("notes.status", "trashed")
+    .order("created_at", { ascending: false });
+
+  return (data ?? [])
+    .filter(
+      (row) =>
+        row.meps_language_index === input.mepsLanguageIndex &&
+        (row.issue_tag_number ?? 0) === (input.issueTagNumber ?? 0) &&
+        (input.year === null || row.year === input.year)
+    )
+    .map((row) => ({ noteId: row.note_id as string, title: row.title as string }));
+}
+
 /** Creates (or replaces) the publication row plus one stub per chapter. */
 export async function savePublication(
   input: SavePublicationInput
@@ -125,6 +166,22 @@ export async function savePublication(
         .eq("publication_id", previousPublication.id)
     : { data: null };
 
+  // A newer edition can renumber `DocumentId` (it is local to each archive),
+  // so an answer follows its document's MepsDocumentId, which doesn't change.
+  const { data: previousChapters } =
+    previousPublication && previousAnswers?.length
+      ? await supabase
+          .from("jwpub_chapters")
+          .select("document_id, meps_document_id")
+          .eq("publication_id", previousPublication.id)
+      : { data: null };
+  const previousMepsId = new Map((previousChapters ?? []).map((c) => [c.document_id, c.meps_document_id]));
+  const newDocumentId = new Map(input.chapters.map((c) => [c.mepsDocumentId, c.documentId]));
+  const carriedDocumentId = (documentId: number): number => {
+    const mepsId = previousMepsId.get(documentId);
+    return (mepsId != null ? newDocumentId.get(mepsId) : undefined) ?? documentId;
+  };
+
   // Re-ingesting replaces whatever was there: chapters/footnotes/extracts cascade away.
   await supabase.from("jwpub_publications").delete().eq("note_id", input.noteId);
 
@@ -156,7 +213,7 @@ export async function savePublication(
         previousAnswers.map((row) => ({
           user_id: user.id,
           publication_id: publication.id,
-          document_id: row.document_id,
+          document_id: carriedDocumentId(row.document_id),
           pid: row.pid,
           answer: row.answer,
         }))

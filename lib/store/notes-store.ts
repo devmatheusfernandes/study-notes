@@ -191,6 +191,8 @@ interface NotesStore {
   setUploadProgress: (id: string, progress: number) => void;
   /** Local-only title swap (no server round trip — the caller already wrote it server-side, e.g. jwpub ingest resolving the publication's real title). */
   setNoteTitle: (id: string, title: string) => void;
+  /** Local-only, same idea: the file behind a card was swapped server-side (publication update). */
+  setNoteFile: (id: string, file: { storagePath: string | undefined; body: string }) => void;
 
   createTag: (name: string, color: string) => string;
   updateTag: (id: string, patch: { name?: string; color?: string }) => void;
@@ -717,6 +719,9 @@ export const useNotesStore = create<NotesStore>()(
 
       setNoteTitle: (id, title) =>
         set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, title } : n)) })),
+
+      setNoteFile: (id, file) =>
+        set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...file } : n)) })),
 
       togglePin: (id) => {
         const note = get().notes.find((n) => n.id === id);

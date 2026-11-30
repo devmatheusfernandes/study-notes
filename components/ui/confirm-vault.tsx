@@ -18,6 +18,9 @@ interface ConfirmVaultProps {
   onConfirm: () => void;
   /** When set, the confirm button stays disabled until the user types this exact phrase — extra friction for especially broad/irreversible actions (e.g. "wipe everything" in Settings). */
   confirmPhrase?: string;
+  /** A third way out, for questions with two real answers besides cancelling. */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }
 
 /**
@@ -36,6 +39,8 @@ export function ConfirmVault({
   destructive = true,
   onConfirm,
   confirmPhrase,
+  secondaryLabel,
+  onSecondary,
 }: ConfirmVaultProps) {
   const [typed, setTyped] = useState("");
 
@@ -84,6 +89,21 @@ export function ConfirmVault({
               autoFocus
               className="text-center font-mono"
             />
+          </div>
+        )}
+
+        {secondaryLabel && (
+          <div className="pt-2">
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={() => {
+                onSecondary?.();
+                onOpenChange(false);
+              }}
+            >
+              {secondaryLabel}
+            </Button>
           </div>
         )}
 

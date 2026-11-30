@@ -256,6 +256,70 @@ export async function finalizeFileUpload(
   };
 }
 
+/**
+ * Puts a newer file behind an existing `.jwpub` card (the "Atualizar" answer
+ * to uploading a publication that's already there): the note keeps its id, so
+ * folder, tags, references and answers stay, and the old object is removed.
+ * `storagePath` is null for a parse-only archive (see isParseOnlyJwpub).
+ */
+export async function replaceJwpubFile(
+  noteId: string,
+  storagePath: string | null,
+  size: number
+): Promise<{ body?: string; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Sessão expirada. Entre novamente." };
+  if (storagePath !== null && !isOwnedStoragePath(storagePath, user.id)) return { error: "Acesso negado." };
+
+  const { data: note } = await supabase
+    .from("notes")
+    .select("storage_path")
+    .eq("id", noteId)
+    .eq("user_id", user.id)
+    .eq("type", "jwpub")
+    .single();
+  if (!note) return { error: "Publicação não encontrada." };
+
+  const admin = createAdminClient();
+  let actualSize = size;
+  if (storagePath !== null) {
+    // Same landed-size re-check finalizeFileUpload does.
+    const slashIndex = storagePath.indexOf("/");
+    const base = storagePath.slice(slashIndex + 1);
+    const { data: listing } = await admin.storage
+      .from(FILES_BUCKET)
+      .list(storagePath.slice(0, slashIndex), { search: base });
+    const landed = listing?.find((o) => o.name === base)?.metadata?.size as number | undefined;
+    if (landed === undefined) return { error: "O envio não chegou ao armazenamento." };
+    if (landed > maxSizeForExtension("jwpub")) {
+      await admin.storage.from(FILES_BUCKET).remove([storagePath]);
+      return { error: "O arquivo excede o limite de tamanho." };
+    }
+    actualSize = landed;
+  }
+
+  const body = formatFileSize(actualSize);
+  const { error } = await supabase
+    .from("notes")
+    .update({ storage_path: storagePath, body: encryptText(body) })
+    .eq("id", noteId)
+    .eq("user_id", user.id);
+  if (error) {
+    if (storagePath !== null) await admin.storage.from(FILES_BUCKET).remove([storagePath]);
+    return { error: "Não foi possível atualizar a publicação." };
+  }
+
+  const previous = note.storage_path as string | null;
+  if (previous && previous !== storagePath && isOwnedStoragePath(previous, user.id)) {
+    await admin.storage.from(FILES_BUCKET).remove([previous]);
+  }
+
+  return { body };
+}
+
 /** Ownership is enforced by path prefix — every object lives under `${userId}/...`. */
 async function assertOwnedPath(storagePath: string) {
   const supabase = await createClient();

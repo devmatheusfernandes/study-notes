@@ -47,6 +47,39 @@ export function collectMediaRefs(html: string): string[] {
  */
 export async function parseJwpub(file: Blob, onProgress?: ParseProgress): Promise<ParsedJwpub> {
   onProgress?.("Abrindo arquivo");
+  const { db, entries, inflate } = await openJwpub(file, onProgress);
+
+  try {
+    const meta = readPublicationMeta(db);
+    const keys = await deriveJwpubKeys(meta);
+
+    const chapters = await readChapters(db, keys, inflate, onProgress);
+    const footnotes = await readFootnotes(db, keys, inflate);
+    const bibleCitations = readBibleCitations(db);
+    const extracts = await readExtracts(db, keys, inflate);
+    const toc = readToc(db);
+
+    onProgress?.("Extraindo imagens");
+    const media = await extractMedia(entries, chapters);
+
+    return { ...meta, chapters, toc, footnotes, media, bibleCitations, extracts };
+  } finally {
+    db.close();
+  }
+}
+
+/** Only the `Publication` row — which publication this file is, without decrypting any of it. */
+export async function readJwpubMeta(file: Blob): Promise<JwpubPublicationMeta> {
+  const { db } = await openJwpub(file);
+  try {
+    return readPublicationMeta(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** Unzips the archive and opens its SQLite database. The caller closes `db`. */
+async function openJwpub(file: Blob, onProgress?: ParseProgress) {
 
   // The heavy trio is only ever pulled in here — see lib/jwpub/ingest.ts.
   const [{ default: JSZip }, initSqlJs, { inflate }] = await Promise.all([
@@ -98,25 +131,7 @@ export async function parseJwpub(file: Blob, onProgress?: ParseProgress): Promis
 
   onProgress?.("Lendo publicação");
   const SQL = await initSqlJs({ locateFile: () => "/sql-wasm.wasm" });
-  const db = new SQL.Database(dbBytes);
-
-  try {
-    const meta = readPublicationMeta(db);
-    const keys = await deriveJwpubKeys(meta);
-
-    const chapters = await readChapters(db, keys, inflate, onProgress);
-    const footnotes = await readFootnotes(db, keys, inflate);
-    const bibleCitations = readBibleCitations(db);
-    const extracts = await readExtracts(db, keys, inflate);
-    const toc = readToc(db);
-
-    onProgress?.("Extraindo imagens");
-    const media = await extractMedia(entries, chapters);
-
-    return { ...meta, chapters, toc, footnotes, media, bibleCitations, extracts };
-  } finally {
-    db.close();
-  }
+  return { db: new SQL.Database(dbBytes), entries, inflate };
 }
 
 function readPublicationMeta(db: import("sql.js").Database): JwpubPublicationMeta {

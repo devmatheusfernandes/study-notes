@@ -10,38 +10,10 @@ import {
   markPublicationFailed,
 } from "@/app/(app)/jwpub-actions";
 import { parseJwpub } from "./parser";
+import { stripYearSuffix } from "./symbol";
 import { useIngestProgressStore } from "@/lib/store/ingest-progress-store";
 import { uploadMedia, rewriteMediaUrls } from "./media";
 import { sanitizeChapterHtml, rewriteJwpubLinks } from "./sanitize";
-
-/**
- * Recent periodicals (Watchtower Study, Awake!) embed the issue's own
- * 2-digit year straight into `Publication.Symbol` inside the .jwpub itself
- * ("w26", not "w") — confirmed against a real archive (its own Symbol column
- * literally reads "w26") and, independently, against that same publication's
- * OWN natively-created jwlibrary Location row (inspected directly in a live
- * JW Library userData.db): `KeySymbol` there is the bare "w", with the year
- * carried only by `IssueTagNumber`. Storing the raw year-suffixed symbol
- * works fine for everything *inside* Study Notes (this app only ever
- * compares its own stored symbol against itself), but a note/highlight
- * exported with "w26" as `Location.KeySymbol` doesn't match anything in the
- * real app's own publication catalog (keyed by "w") — surfaces as a note
- * that saves fine but never resolves to its publication after import.
- * Stripping the suffix only when it matches THIS publication's own parsed
- * `Year` (rather than blindly regexing any trailing digits) avoids
- * mis-firing on a symbol that just happens to end in two digits for an
- * unrelated reason. Deliberately applied here, after parseJwpub has already
- * returned — not inside it — since `deriveJwpubKeys` needs the untouched raw
- * symbol to derive the correct decryption key; by this point every chapter
- * is already decrypted, so normalizing what gets *stored* is safe.
- */
-function stripYearSuffix(symbol: string, year: number | null): string {
-  if (year === null) return symbol;
-  const suffix = String(year % 100).padStart(2, "0");
-  return symbol.length > suffix.length && symbol.toLowerCase().endsWith(suffix)
-    ? symbol.slice(0, -suffix.length)
-    : symbol;
-}
 
 /**
  * Parses a `.jwpub` in the browser and persists the result.
@@ -53,7 +25,8 @@ function stripYearSuffix(symbol: string, year: number | null): string {
 export async function ingestJwpub(
   file: Blob,
   noteId: string,
-  onProgress?: (stage: string) => void
+  onProgress?: (stage: string) => void,
+  options: { keepPreviousOnParseFailure?: boolean } = {}
 ): Promise<{ ok: boolean; error?: string; title?: string }> {
   // One overall percentage across the phases, weighted by how long each
   // tends to take: reading the archive 0–35, images 35–55, chapters 55–85,
@@ -69,6 +42,7 @@ export async function ingestJwpub(
   const span = (from: number, to: number, current: number, total: number) =>
     from + ((to - from) * current) / Math.max(1, total);
 
+  let parsedOk = false;
   try {
     report(1, "Abrindo arquivo");
     const parsed = await parseJwpub(file, (stage, current, total) => {
@@ -78,6 +52,8 @@ export async function ingestJwpub(
       else if (stage === "Extraindo imagens") report(33, label);
       else report(last, label);
     });
+
+    parsedOk = true;
 
     const { publicationId, title: savedTitle, error } = await savePublication({
       noteId,
@@ -200,7 +176,9 @@ export async function ingestJwpub(
     return { ok: true, title: finalTitle.trim() !== "" ? finalTitle : undefined };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro desconhecido.";
-    await markPublicationFailed(noteId).catch(() => {});
+    // Updating an existing publication: if the new file couldn't even be read,
+    // the old content is still intact — don't replace it with a "failed" row.
+    if (parsedOk || !options.keepPreviousOnParseFailure) await markPublicationFailed(noteId).catch(() => {});
     return { ok: false, error: message };
   } finally {
     useIngestProgressStore.getState().clear(noteId);
@@ -208,8 +186,13 @@ export async function ingestJwpub(
 }
 
 /** Fire-and-forget wrapper used by the upload flow, with its own toasts. */
-export async function ingestJwpubWithFeedback(file: Blob, noteId: string, fileName: string) {
-  const result = await ingestJwpub(file, noteId);
+export async function ingestJwpubWithFeedback(
+  file: Blob,
+  noteId: string,
+  fileName: string,
+  options?: { keepPreviousOnParseFailure?: boolean }
+) {
+  const result = await ingestJwpub(file, noteId, undefined, options);
   if (result.ok) {
     notify.success(`"${fileName}" pronta para leitura`);
     const { enqueueNoteForVectorization } = await import("@/lib/vector/queue-actions");
