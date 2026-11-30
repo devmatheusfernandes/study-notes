@@ -82,6 +82,8 @@ import { ReferenceSuggestionMenu } from "@/components/content/reference-suggesti
 import { isReferenceTitleIndexReady, searchReferenceTitles, warmReferenceTitleIndex } from "@/lib/notes/reference-title-index";
 import { parseWolQueries } from "@/lib/notes/wol-query";
 import { searchStrong } from "@/app/(app)/strong-actions";
+import { searchGlossary, type GlossaryHit } from "@/app/(app)/glossary-actions";
+import { parseGlossaryQuery } from "@/lib/glossary/query";
 import { parseStrongQuery } from "@/lib/strong/query";
 import type { StrongEntry } from "@/lib/strong/types";
 import { lookupPerspicazTitle, lookupWolIssue, lookupWolReference, type WolHit } from "@/app/(app)/wol-lookup-actions";
@@ -401,6 +403,22 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     return () => clearTimeout(timer);
   }, [wolQuery]);
 
+  // The Bible glossary: "gloss alma".
+  const [glossaryHits, setGlossaryHits] = useState<{ query: string; hits: GlossaryHit[] }>({ query: "", hits: [] });
+  const glossaryRequestRef = useRef(0);
+  useEffect(() => {
+    const requestId = ++glossaryRequestRef.current;
+    if (!parseGlossaryQuery(wolQuery)) return;
+    const timer = setTimeout(() => {
+      void searchGlossary(wolQuery)
+        .then((result) => {
+          if (glossaryRequestRef.current === requestId) setGlossaryHits({ query: wolQuery, hits: result.hits });
+        })
+        .catch(() => {}); // offline: the rows just don't appear
+    }, STRONG_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [wolQuery]);
+
   const items = useMemo(
     () =>
       suggestion
@@ -409,9 +427,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
             // Ignore results that belong to an earlier keystroke.
             wol: wolHits.query === suggestion.query ? wolHits.hits : [],
             strong: strongHits.query === suggestion.query ? strongHits.hits : [],
+            glossary: glossaryHits.query === suggestion.query ? glossaryHits.hits : [],
           })
         : [],
-    [suggestion, publications, notes, searchResults, wolHits, strongHits]
+    [suggestion, publications, notes, searchResults, wolHits, strongHits, glossaryHits]
   );
   const activeIndex = highlight.query === (suggestion?.query ?? "") ? highlight.index : 0;
   const setActiveIndex = useCallback(

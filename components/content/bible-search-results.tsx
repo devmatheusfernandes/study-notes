@@ -23,6 +23,7 @@ import {
   type InsightHit,
   type GuideHit,
 } from "@/app/(app)/bible-search-actions";
+import { globalSourceLabel } from "@/lib/bible/global-source-label";
 import type { BibleSearchDetail } from "./bible-search-detail-panel";
 
 interface BibleSearchResultsProps {
@@ -411,7 +412,7 @@ export function BibleSearchResults({ query, onSelectVerse, onOpenDetail }: Bible
                 const isArticle = item.kind === "article";
                 const key = isArticle ? `a-${item.hit.id}` : `g-${item.hit.extractId}`;
                 const title = isArticle ? item.hit.title : (item.hit.caption ?? item.hit.refTitle);
-                const source = isArticle ? "Perspicaz" : "Guia de Pesquisa";
+                const source = item.kind === "article" ? globalSourceLabel(item.hit.publicationTitle) : "Guia de Pesquisa";
                 return (
                   <button
                     key={key}

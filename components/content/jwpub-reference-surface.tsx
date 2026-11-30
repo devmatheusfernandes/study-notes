@@ -28,6 +28,8 @@ export interface JwpubReferenceTarget {
   pid?: string;
   /** The cited pages as paragraph ids — when set, only those are shown until the whole chapter is asked for. */
   citedRange?: [number, number] | null;
+  /** Like `citedRange`, for paragraphs that needn't be consecutive ("sfg 1:5, 10"). */
+  citedPids?: number[];
   /** The citation as typed ("jv 631-633"), shown under the title. */
   query?: string;
 }
@@ -317,10 +319,12 @@ export function JwpubReferenceSurface({
 
   const safeHtml = useMemo(() => (html ? sanitizeChapterHtml(html) : ""), [html]);
   const citedRange = target?.citedRange ?? null;
-  const excerpt = useMemo(
-    () => (safeHtml && citedRange ? excerptOfChapter(safeHtml, citedRange) : null),
-    [safeHtml, citedRange]
-  );
+  const citedPids = target?.citedPids;
+  const excerpt = useMemo(() => {
+    if (!safeHtml) return null;
+    if (citedPids?.length) return excerptOfChapter(safeHtml, { pids: citedPids });
+    return citedRange ? excerptOfChapter(safeHtml, citedRange) : null;
+  }, [safeHtml, citedRange, citedPids]);
   const showingExcerpt = excerpt !== null && wholeChapterFor !== target;
 
   function goToSubheading(pid: string) {

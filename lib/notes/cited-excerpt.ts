@@ -6,15 +6,15 @@ export function citedRangeOf(snapshot: string | undefined | null): [number, numb
 }
 
 /**
- * Only the cited paragraphs of a chapter, from the user's own copy (so its
- * footnotes and highlights still work). Null when none of them are there.
+ * Only the cited paragraphs of a chapter (a range of ids, or each one named),
+ * from the user's own copy (so its footnotes and highlights still work). Null when none of them are there.
  * Browser only (DOMParser).
  */
-export function excerptOfChapter(html: string, [first, last]: [number, number]): string | null {
+export function excerptOfChapter(html: string, wanted: [number, number] | { pids: number[] }): string | null {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const cited = (el: Element) => {
     const pid = Number(el.getAttribute("data-pid"));
-    return pid >= first && pid <= last;
+    return "pids" in wanted ? wanted.pids.includes(pid) : pid >= wanted[0] && pid <= wanted[1];
   };
   const picked = [...doc.body.querySelectorAll("[data-pid]")].filter((el) => {
     if (!cited(el)) return false;

@@ -17,6 +17,7 @@
  */
 
 import { citedRangeOf } from "./cited-excerpt";
+import { formatParagraphList, paragraphPids, parseParagraphList } from "./publication-paragraphs";
 import { getStrongEntry } from "@/app/(app)/strong-actions";
 import { parseStrongSnapshot, type StrongEntry } from "@/lib/strong/types";
 import {
@@ -292,6 +293,18 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
     };
   }
 
+  // The cited paragraphs of whichever chapter answers, shown alone in the panel.
+  const cited = (html: string) => {
+    const refs = reference.paragraphs ? parseParagraphList(reference.paragraphs) : null;
+    if (!refs) return {};
+    const citedPids = paragraphPids(html, refs);
+    return {
+      citedPids,
+      pid: citedPids.length > 0 ? String(citedPids[0]) : undefined,
+      query: `cap. ${reference.chapter}, par. ${formatParagraphList(refs, ", ")}`,
+    };
+  };
+
   const { reference: resolved, error } =
     reference.documentId !== undefined && reference.publicationId
       ? await resolvePublicationChapterById(reference.publicationId, reference.documentId, !!reference.isGlobal)
@@ -310,6 +323,7 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
           publicationTitle: shared.chapter.publicationTitle,
           chapterTitle: shared.chapter.chapterTitle,
           documentId: shared.chapter.documentId,
+          ...cited(shared.chapter.html),
         },
         html: shared.chapter.html,
       };
@@ -324,6 +338,7 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
       publicationTitle: resolved.publicationTitle,
       chapterTitle: resolved.chapterTitle,
       documentId: resolved.documentId,
+      ...cited(resolved.html),
     },
     html: resolved.html,
   };

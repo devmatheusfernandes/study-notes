@@ -16,6 +16,7 @@ import {
 import { getGlobalPublicationChapterContent } from "@/app/(app)/global-publications-actions";
 import { getWolArticle, type WolArticle } from "@/app/(app)/wol-actions";
 import { wolDocPath } from "@/lib/wol/parse";
+import { globalSourceLabel } from "@/lib/bible/global-source-label";
 import { JwpubSidePanel } from "./jwpub-side-panel";
 
 /** What a search result opens in the side panel. */
@@ -74,7 +75,7 @@ export function BibleSearchDetailPanel({ detail, onClose, onSelectVerse }: Bible
   if (detail && detail !== shown) setShown(detail);
 
   return (
-    <JwpubSidePanel open={detail !== null} title={shown ? DETAIL_TITLES[shown.kind] : ""} onClose={onClose} width={440}>
+    <JwpubSidePanel open={detail !== null} title={shown ? (shown.kind === "article" ? globalSourceLabel(shown.hit.publicationTitle) : DETAIL_TITLES[shown.kind]) : ""} onClose={onClose} width={440}>
       {shown && <DetailBody key={detailKey(shown)} detail={shown} onSelectVerse={onSelectVerse} />}
     </JwpubSidePanel>
   );

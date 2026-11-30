@@ -180,6 +180,12 @@ export const NoteReferenceMark = Mark.create<NoteReferenceOptions>({
         renderHTML: (attributes) =>
           attributes.pubrefSnapshot ? { "data-ref-pubref-snapshot": String(attributes.pubrefSnapshot) } : {},
       },
+      paragraphs: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-ref-paragraphs"),
+        renderHTML: (attributes) =>
+          attributes.paragraphs ? { "data-ref-paragraphs": String(attributes.paragraphs) } : {},
+      },
       strongId: {
         default: null,
         parseHTML: (element) => element.getAttribute("data-ref-strong"),

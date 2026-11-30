@@ -19,6 +19,7 @@ import {
   parseBibleReference,
   type ParsedBibleReference,
 } from "@/lib/bible/parse-reference";
+import { formatParagraphList, parseParagraphList } from "./publication-paragraphs";
 
 export interface ParsedPublicationReference {
   kind: "publication";
@@ -26,6 +27,8 @@ export interface ParsedPublicationReference {
   symbol: string;
   /** Chapter/lesson number as written, or `null` for a bare "(th)" meaning the publication itself. */
   chapter: number | null;
+  /** Paragraphs of that chapter, canonical form ("5,6,8-10,13.5") — see publication-paragraphs.ts. */
+  paragraphs?: string;
   /**
    * Set only when the "@" menu resolved this to one exact chapter via a
    * title search (see searchNoteReferenceCandidates) — resolution then
@@ -108,13 +111,13 @@ export type NoteReference =
 export const NOTE_REFERENCE_TRIGGER = "@";
 
 /**
- * "th 2", "th cap. 2", "bt lição 5", "lff 10", or a bare "th".
+ * "th 2", "th cap. 2", "bt lição 5", "sfga-Ba 3", a bare "th", and with
+ * paragraphs "sfg 1:5", "sfg 1:5, 6, 10, 13.5" or "sfg cap. 1 par. 5".
  *
- * The connector words are optional noise people write naturally; the symbol
- * and the number are the only parts that carry meaning.
+ * The connector words are optional noise people write naturally.
  */
 const PUBLICATION_PATTERN =
-  /^([a-z][a-z0-9]{0,6}(?:-\d{1,2})?)\s*(?:cap\.?|cap[íi]tulo|li[çc][ãa]o|estudo|parte|artigo|se[çc][ãa]o)?\s*(\d{1,3})?$/i;
+  /^([a-z][a-z0-9]{0,7}(?:-[a-z0-9]{1,4}){0,2})\s*(?:(?:cap\.?|cap[íi]tulo|li[çc][ãa]o|estudo|parte|artigo|se[çc][ãa]o)?\s*(\d{1,3})(?:\s*(?::|,?\s*(?:par[áa]grafos?|pars?\.|§§?))\s*(\d[\d\s,;.e–—-]*))?)?$/i;
 
 /**
  * A publication reference is only recognised when the symbol is actually in
@@ -137,7 +140,9 @@ export function parsePublicationReference(
   const chapter = match[2] ? Number(match[2]) : null;
   if (chapter !== null && (!Number.isFinite(chapter) || chapter < 1)) return null;
 
-  return { kind: "publication", symbol, chapter };
+  if (!match[3]) return { kind: "publication", symbol, chapter };
+  const paragraphs = parseParagraphList(match[3]);
+  return paragraphs ? { kind: "publication", symbol, chapter, paragraphs: formatParagraphList(paragraphs) } : null;
 }
 
 /**
@@ -160,7 +165,7 @@ export function formatNoteReference(ref: NoteReference): string {
   if (ref.kind === "verses" || ref.kind === "extract" || ref.kind === "pubref") return "";
   return ref.chapter === null
     ? ref.symbol.toUpperCase()
-    : `${ref.symbol.toUpperCase()} ${ref.chapter}`;
+    : `${ref.symbol.toUpperCase()} ${ref.chapter}${ref.paragraphs ? `:${ref.paragraphs}` : ""}`;
 }
 
 /* ------------------------------------------------------------------ *
@@ -199,6 +204,7 @@ export type NoteReferenceAttributes = {
   pubrefQuery?: string | null;
   strongId?: string | null;
   strongSnapshot?: string | null;
+  paragraphs?: string | null;
 };
 
 /**
@@ -299,6 +305,7 @@ export function referenceToAttributes(ref: NoteReference): NoteReferenceAttribut
     kind: "publication",
     bookOrder: null,
     chapter: ref.chapter,
+    paragraphs: ref.paragraphs ?? null,
     startVerse: null,
     endVerse: null,
     symbol: ref.symbol,
@@ -359,6 +366,7 @@ export function referenceFromElement(element: Element): NoteReference | null {
       chapter: toNumber(element.getAttribute("data-ref-chapter")),
       documentId: documentId ?? undefined,
       publicationId: publicationId ?? undefined,
+      paragraphs: element.getAttribute("data-ref-paragraphs") ?? undefined,
       isGlobal: element.getAttribute("data-ref-global") === "1",
     };
   }
@@ -434,7 +442,7 @@ export function referenceKey(ref: NoteReference): string {
   if (ref.kind === "extract") return `extract:${ref.publicationId}:${ref.extractIds.join(",")}`;
   // The query tells "p. 631" from "p. 631-633", which start on the same paragraph.
   if (ref.kind === "pubref") return `pubref:${ref.mepsDocumentId}:${ref.pid ?? ""}:${ref.query ?? ""}`;
-  return `pub:${ref.symbol}:${ref.chapter ?? ""}:${ref.documentId ?? ""}`;
+  return `pub:${ref.symbol}:${ref.chapter ?? ""}:${ref.documentId ?? ""}:${ref.paragraphs ?? ""}`;
 }
 
 /**

@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { citesAttribute, sharedNoteContext } from "@/lib/notes/shared-context";
+import { findChapterByNumber } from "@/lib/jwpub/chapter-by-number";
 import { updateNoteRow } from "@/app/(app)/notes-actions";
 import { encryptText, decryptText } from "@/lib/encryption";
 import {
@@ -1019,32 +1020,6 @@ export async function listPublicationSymbols(): Promise<{
   return { publications };
 }
 
-/**
- * Matches a chapter title against the number the user wrote in "(th 2)".
- *
- * Publications number their parts inconsistently — "Estudo 2", "Lição 2",
- * "2 Seja um bom leitor" — so this tries the labelled forms first and only
- * then a bare leading number, mirroring the heuristic JwpubReader already
- * uses for `?chapter=` links.
- */
-function chapterTitleMatchesNumber(title: string, wanted: number): boolean {
-  const normalized = title
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  // Built from a plain string, not a template literal: the escapes here are
-  // regex syntax, and a template literal would consume them as string escapes
-  // first (turning "\\s" into a literal "s").
-  const labelled = new RegExp(
-    "(?:licao|capitulo|cap\\.?|estudo|secao|parte|artigo)\\s*0*" + wanted + "(?!\\d)"
-  );
-  if (labelled.test(normalized)) return true;
-
-  const leading = /^\s*0*(\d{1,3})(?!\d)/.exec(normalized);
-  return leading !== null && Number(leading[1]) === wanted;
-}
-
 export interface ResolvedPublicationReference {
   /** `null` for a shared global publication — there's no per-user note to open. */
   noteId: string | null;
@@ -1054,25 +1029,6 @@ export interface ResolvedPublicationReference {
   documentId: number;
   chapterTitle: string;
   html: string;
-}
-
-type ChapterLike = { document_id: number; position: number; title: string };
-
-/**
- * Picks the chapter "(symbol N)" meant, trying a labelled number in the
- * title first (chapterTitleMatchesNumber) and falling back to position —
- * shared by the own-library and global-publication lookups in
- * resolvePublicationReference below, since both number a publication's parts
- * the same inconsistent way.
- */
-function pickChapterByNumber<T extends ChapterLike>(chapters: T[], chapter: number): T | undefined {
-  const byTitle = chapters.find((row) => chapterTitleMatchesNumber(row.title, chapter));
-  // Position is 0-based, so "chapter 2" is index 2 only when the file has a
-  // cover/front-matter document at 0 — try both rather than guessing.
-  const byPosition =
-    chapters.find((row) => row.position === chapter) ??
-    chapters.find((row) => row.position === chapter - 1);
-  return byTitle ?? byPosition;
 }
 
 /**
@@ -1121,7 +1077,7 @@ export async function resolvePublicationReference(
 
     if (!chapters || chapters.length === 0) return { error: "Publicação sem capítulos." };
 
-    const match = chapter === null ? chapters[0] : pickChapterByNumber(chapters, chapter);
+    const match = chapter === null ? chapters[0] : await findChapterByNumber(supabase, { table: "jwpub_chapters", publicationId: publication.id }, chapters, chapter);
     if (!match) {
       return { error: `A publicação "${publication.title}" não tem um capítulo ${chapter}.` };
     }
@@ -1168,7 +1124,12 @@ export async function resolvePublicationReference(
 
   if (!globalChapters || globalChapters.length === 0) return { error: "Publicação sem capítulos." };
 
-  const globalMatch = chapter === null ? globalChapters[0] : pickChapterByNumber(globalChapters, chapter);
+  const globalMatch = chapter === null ? globalChapters[0] : await findChapterByNumber(
+          supabase,
+          { table: "global_publication_chapters", publicationId: globalPublication.id },
+          globalChapters,
+          chapter
+        );
   if (!globalMatch) {
     return { error: `A publicação "${globalPublication.title}" não tem um capítulo ${chapter}.` };
   }
@@ -1476,7 +1437,7 @@ export async function resolveSharedReference(
       .eq("publication_id", publication.id)
       .order("position", { ascending: true });
     if (!chapters || chapters.length === 0) return { error: "Publicação sem capítulos." };
-    const match = request.chapter === null ? chapters[0] : pickChapterByNumber(chapters, request.chapter);
+    const match = request.chapter === null ? chapters[0] : await findChapterByNumber(admin, { table: "jwpub_chapters", publicationId: publication.id }, chapters, request.chapter);
     if (!match) return { error: `A publicação "${publication.title}" não tem um capítulo ${request.chapter}.` };
     const { data: content } = await admin
       .from("jwpub_chapters")

@@ -27,6 +27,7 @@ import { GlobalVideoSyncCard } from "@/components/settings/global-video-sync-car
 import { VideoScriptureIndexCard } from "@/components/settings/video-scripture-index-card";
 import { ResearchGuideUploadCard } from "@/components/settings/research-guide-upload-card";
 import { InsightUploadCard } from "@/components/settings/insight-upload-card";
+import { GlossaryUploadCard } from "@/components/settings/glossary-upload-card";
 import { ResearchGuideTopicsUploadCard } from "@/components/settings/research-guide-topics-upload-card";
 import { BackupExportCard } from "@/components/settings/backup-export-card";
 import { PrivacyLockCard } from "@/components/settings/privacy-lock-card";
@@ -63,7 +64,7 @@ const SECTIONS: SectionMeta[] = [
   { id: "highlights", label: "Destaques", hint: "Etiquetas das cores", icon: Highlighter },
   { id: "offline", label: "Offline", hint: "Bíblia e publicações no aparelho", icon: HardDriveDownload },
   { id: "ai", label: "Inteligência artificial", hint: "Uso e indexação das notas", icon: Sparkles },
-  { id: "library", label: "Biblioteca", hint: "Vídeos, Guia e Perspicaz", icon: Library },
+  { id: "library", label: "Biblioteca", hint: "Vídeos, Guia, Perspicaz e Glossário", icon: Library },
   { id: "data", label: "Dados e backup", hint: "Importar, exportar, apagar", icon: DatabaseBackup },
 ];
 
@@ -282,6 +283,7 @@ export function SettingsView({ userEmail }: SettingsViewProps) {
                 <ResearchGuideUploadCard />
                 <ResearchGuideTopicsUploadCard />
                 <InsightUploadCard />
+                <GlossaryUploadCard />
               </>
             )}
 

@@ -19,6 +19,8 @@ import { parseNoteReference, type NoteReference } from "./note-reference";
 import type { ChapterTitleHit, VideoTitleHit } from "@/app/(app)/note-reference-search-actions";
 import type { WolHit } from "@/app/(app)/wol-lookup-actions";
 import type { StrongEntry } from "@/lib/strong/types";
+import type { GlossaryHit } from "@/app/(app)/glossary-actions";
+import { parseGlossaryQuery } from "@/lib/glossary/query";
 
 export interface PublicationOption {
   symbol: string;
@@ -39,6 +41,8 @@ export interface ReferenceSearchResults {
   wol?: WolHit[];
   /** Strong dictionary entries the query names — filled by the editor too. */
   strong?: StrongEntry[];
+  /** Glossary terms for an "@gloss palavra" query — filled by the editor too. */
+  glossary?: GlossaryHit[];
 }
 
 const EMPTY_SEARCH_RESULTS: ReferenceSearchResults = { chapters: [], videos: [] };
@@ -137,12 +141,26 @@ export function buildReferenceSuggestions(
       const publication = publications.find((p) => p.symbol === parsed.symbol);
       items.push({
         type: "insert",
-        label: `${publication?.title ?? parsed.symbol.toUpperCase()} — ${parsed.chapter}`,
+        label: `${publication?.title ?? parsed.symbol.toUpperCase()} — ${parsed.chapter}${
+          parsed.paragraphs ? `, par. ${parsed.paragraphs.replace(/,/g, ", ")}` : ""
+        }`,
         hint: "Publicação",
-        text: `(${parsed.symbol} ${parsed.chapter})`,
+        text: `(${parsed.symbol} ${parsed.chapter}${parsed.paragraphs ? `:${parsed.paragraphs.replace(/,/g, ", ")}` : ""})`,
         reference: parsed,
       });
     }
+  }
+
+  // "@gloss palavra" asks for the glossary alone. A `pubref` reference: the
+  // term opens in the ordinary reference panel, from the saved copy when offline.
+  if (parseGlossaryQuery(query)) {
+    return (search.glossary ?? []).slice(0, MAX_ITEMS).map((hit) => ({
+      type: "insert",
+      label: hit.title,
+      hint: "Glossário",
+      text: `(Glossário: ${hit.title.replace(/[()]/g, "")})`,
+      reference: { kind: "pubref", mepsDocumentId: hit.mepsDocumentId, snapshot: hit.html, query: "Glossário" },
+    }));
   }
 
   // Strong entries only come back for a number, an exact spelling or "strong …",
