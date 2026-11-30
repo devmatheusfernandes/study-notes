@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Caprasimo, Figtree, JetBrains_Mono } from "next/font/google";
 import { SerwistProvider } from "@serwist/turbopack/react";
 import { Toaster } from "@/components/ui/toaster";
+import { ImageViewerHost } from "@/components/ui/image-viewer";
 import { DeviceListener } from "@/components/providers/device-listener";
 import { SwUpdateListener } from "@/components/providers/sw-update-listener";
 import { UpdateToast } from "@/components/providers/update-toast";
@@ -102,6 +103,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <UpdateToast />
             {children}
             <Toaster />
+            <ImageViewerHost />
           </SerwistProvider>
           <div id="vault-root" />
         </ThemeProvider>

@@ -40,7 +40,7 @@ export function NoteLinkSurface({ open, note, fallbackTitle, onOpen, onClose }: 
           Essa nota não foi encontrada — pode ter sido excluída.
         </p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3" data-zoomable-images>
           {onOpen ? (
             <Button variant="outline" size="sm" leftIcon={<ExternalLink />} onClick={onOpen}>
               Abrir nota

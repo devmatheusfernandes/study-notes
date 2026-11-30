@@ -145,7 +145,7 @@ export function HighlightableHtml({
 
   return (
     <div ref={wrapperRef} className="relative">
-      <div ref={containerRef} className={className} dangerouslySetInnerHTML={markup} />
+      <div ref={containerRef} className={className} dangerouslySetInnerHTML={markup} data-zoomable-images />
 
       {canSelect && prompt && (
         // BELOW the selection, never above — the mobile OS draws its own

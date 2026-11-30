@@ -490,6 +490,8 @@ export function JwpubChapterView({
           .filter(Boolean)
           .join(" ")}
         dangerouslySetInnerHTML={{ __html: sanitizeChapterHtml(html) }}
+        // While picking a paragraph for a note, a click on an image belongs to that.
+        data-zoomable-images={pickingParagraph ? undefined : true}
       />
 
       {selectionPrompt && (

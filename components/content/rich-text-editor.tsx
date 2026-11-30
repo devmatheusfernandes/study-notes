@@ -960,7 +960,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
       {/* Collapsing only exists where the chevrons do — not on phones. */}
       {outline && <NoteOutline editor={editor} {...outline} canCollapse={!isMobile} />}
 
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} data-zoomable-images />
 
       {suggestion && (
         <ReferenceSuggestionMenu
