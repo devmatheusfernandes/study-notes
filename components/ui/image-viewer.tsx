@@ -31,7 +31,8 @@ export function ImageViewerHost() {
       // An image that is itself a link or a button already has something to do.
       if (target.closest("a[href], button") || !target.getAttribute("src")) return;
       // Dragging a selection that ends on the image is not a click on it.
-      if (window.getSelection()?.toString()) return;
+      // trim: ProseMirror selecting the clicked image itself reads as "\n".
+      if (window.getSelection()?.toString().trim()) return;
 
       const active = document.activeElement;
       previousFocus.current = active instanceof HTMLElement && active !== document.body ? active : null;
