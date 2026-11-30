@@ -4,8 +4,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getBibleChapterHighlights, type BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { JW_MARKS_CHANGED_EVENT, useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
+import { queueCreateHighlight, queueDeleteHighlight } from "@/lib/offline/jwlibrary-mutations";
+import { mergeHighlightRange } from "@/lib/highlight-merge";
+import type { BiblePassageSpan } from "@/components/content/bible-passage-text";
 
 export type PassageHighlight = BibleVerseHighlight & { chapter: number };
+
+/** Where a mark or note on a Bible chapter is filed — "nwtsty", as in the /bible reader. */
+export function bibleLocation(bookOrder: number, chapter: number) {
+  return {
+    bookNumber: bookOrder,
+    chapterNumber: chapter,
+    keySymbol: "nwtsty",
+    mepsLanguage: null,
+    issueTagNumber: null,
+    mepsDocumentId: null,
+    track: null,
+    locationType: 0,
+  };
+}
 
 /**
  * The user's highlights and notes on every chapter a passage touches. Offline
@@ -70,5 +87,39 @@ export function useBiblePassageHighlights(verses: BibleVerseRow[] | null) {
     );
   }, []);
 
-  return { highlights, patch, refresh };
+  /** Adds a highlight/note to its chapter's list, replacing the one with the same id. */
+  const upsert = useCallback((bookOrder: number, { chapter, ...highlight }: PassageHighlight) => {
+    const key = `${bookOrder}:${chapter}`;
+    setByChapter((prev) => ({ ...prev, [key]: [...(prev[key] ?? []).filter((h) => h.id !== highlight.id), highlight] }));
+  }, []);
+
+  /** One mark per verse; marks it overlaps are merged into it, not stacked. */
+  const createHighlights = useCallback(
+    (bookOrder: number, spans: BiblePassageSpan[], colorIndex: number) => {
+      for (const { chapter, verse, start, end } of spans) {
+        const merged = mergeHighlightRange(
+          highlights.filter((h) => h.chapter === chapter && h.verse === verse),
+          start,
+          end
+        );
+        for (const absorbedId of merged.absorbedIds) {
+          queueDeleteHighlight(absorbedId);
+          patch(absorbedId, () => null);
+        }
+        const { startToken, endToken } = merged;
+        const id = queueCreateHighlight({
+          blockType: 2,
+          blockIdentifier: verse,
+          location: bibleLocation(bookOrder, chapter),
+          colorIndex,
+          startToken,
+          endToken,
+        });
+        upsert(bookOrder, { id, chapter, verse, colorIndex, startToken, endToken, note: null });
+      }
+    },
+    [highlights, patch, upsert]
+  );
+
+  return { highlights, patch, refresh, upsert, createHighlights };
 }

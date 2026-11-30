@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NotebookPen } from "lucide-react";
 import type { ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
-import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
-import { HighlightSwatch } from "@/components/ui/highlight-swatch";
+import { SelectionPill, selectionPillPosition } from "./selection-pill";
 import { getTokenRangeForSelection } from "@/lib/jwlibrary/paragraph-tokens";
 import { drawParagraphHighlights, highlightFromClick, type HighlightClick } from "@/lib/jwlibrary/draw-highlights";
 
@@ -25,8 +23,6 @@ interface HighlightableHtmlProps {
   hidden?: boolean;
 }
 
-/** Roughly half the pill's rendered width, used only to keep it inside the viewport. */
-const POPUP_HALF_WIDTH = 110;
 /** `selectionchange` fires continuously while the handles are still being dragged — wait for the selection to settle. */
 const SELECTION_PROMPT_DELAY_MS = 350;
 
@@ -73,8 +69,7 @@ export function HighlightableHtml({
     return () => container.removeEventListener("click", handleClick);
   }, [highlights, onHighlightClick]);
 
-  // `left`/`top` are relative to the wrapper, not the viewport: inside a Vault (which is
-  // transformed) a `position: fixed` pill would land somewhere else entirely.
+  // `left`/`top` are relative to the wrapper — see selectionPillPosition.
   const [prompt, setPrompt] = useState<{ left: number; top: number; pid: string; range: Range } | null>(null);
 
   useEffect(() => {
@@ -108,15 +103,8 @@ export function HighlightableHtml({
       const pid = paragraphEl.dataset.pid;
       const cloned = range.cloneRange();
       delayTimer = setTimeout(() => {
-        const box = wrapperRef.current?.getBoundingClientRect();
-        if (!box) return;
-        const half = Math.min(POPUP_HALF_WIDTH, box.width / 2);
-        setPrompt({
-          left: Math.min(Math.max(rect.left + rect.width / 2 - box.left, half), box.width - half),
-          top: Math.min(rect.bottom + 10, window.innerHeight - 52) - box.top,
-          pid,
-          range: cloned,
-        });
+        const wrapper = wrapperRef.current;
+        if (wrapper) setPrompt({ ...selectionPillPosition(rect, wrapper), pid, range: cloned });
       }, SELECTION_PROMPT_DELAY_MS);
     }
 
@@ -148,30 +136,12 @@ export function HighlightableHtml({
       <div ref={containerRef} className={className} dangerouslySetInnerHTML={markup} data-zoomable-images />
 
       {canSelect && prompt && (
-        // BELOW the selection, never above — the mobile OS draws its own
-        // "Copiar / Selecionar tudo" bar over the top of one (see the same
-        // note in bible-chapter-view.tsx).
-        <div
-          style={{ left: prompt.left, top: prompt.top, transform: "translateX(-50%)" }}
-          className="absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-1.5 shadow-[0_8px_20px_var(--shadow)]"
-        >
-          {onCreateHighlight &&
-            Object.keys(JWLIBRARY_HIGHLIGHT_COLORS).map((index) => (
-              <HighlightSwatch key={index} colorIndex={Number(index)} onClick={() => confirm(Number(index))} />
-            ))}
-          {onCreateHighlight && onPickSpan && <span className="mx-0.5 h-5 w-px bg-border" />}
-          {onPickSpan && (
-            <button
-              type="button"
-              onClick={() => confirm()}
-              aria-label="Anotar sem destaque"
-              title="Anotar sem destaque"
-              className="flex size-6 items-center justify-center rounded-full text-accent transition-colors hover:bg-accent/10"
-            >
-              <NotebookPen className="size-3.5" />
-            </button>
-          )}
-        </div>
+        <SelectionPill
+          left={prompt.left}
+          top={prompt.top}
+          onColor={onCreateHighlight ? confirm : undefined}
+          onNote={onPickSpan ? () => confirm() : undefined}
+        />
       )}
     </div>
   );

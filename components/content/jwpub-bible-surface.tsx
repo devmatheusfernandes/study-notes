@@ -27,7 +27,8 @@ import { BibleAppendixSurface } from "./bible-appendix-surface";
 import { JwpubReferenceSurface } from "./jwpub-reference-surface";
 import { JwpubExtractSurface } from "./jwpub-extract-surface";
 import { BibleStudyTabs, type BibleStudyTab } from "./bible-study-panel";
-import { BiblePassageText } from "./bible-passage-text";
+import { BiblePassageText, type BiblePassageSpan } from "./bible-passage-text";
+import { BibleNoteDraft } from "./bible-note-draft";
 import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { Button } from "@/components/ui/button";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
@@ -129,6 +130,8 @@ function VerseText({
   highlights,
   hidden,
   onOpenHighlight,
+  onCreateHighlight,
+  onPickSpan,
   headerAction,
 }: {
   /** Sits on the same row as the reference label, at its right edge. */
@@ -139,6 +142,8 @@ function VerseText({
   highlights: PassageHighlight[];
   hidden: boolean;
   onOpenHighlight: (highlight: PassageHighlight, text?: string) => void;
+  onCreateHighlight: (spans: BiblePassageSpan[], colorIndex: number) => void;
+  onPickSpan: (span: BiblePassageSpan, selectedText: string) => void;
 }) {
   if (isLoading) {
     return <BibleVerseSkeleton />;
@@ -161,7 +166,14 @@ function VerseText({
           {headerAction}
         </div>
       </div>
-      <BiblePassageText verses={verses} highlights={highlights} hidden={hidden} onOpenHighlight={onOpenHighlight} />
+      <BiblePassageText
+        verses={verses}
+        highlights={highlights}
+        hidden={hidden}
+        onOpenHighlight={onOpenHighlight}
+        onCreateHighlight={onCreateHighlight}
+        onPickSpan={onPickSpan}
+      />
     </div>
   );
 }
@@ -200,7 +212,15 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   };
   // The highlight tapped in the text, shown in place of everything else until "back".
   const [openHighlight, setOpenHighlight] = useState<{ id: string; text?: string } | null>(null);
-  const { highlights, patch, refresh: refreshHighlights } = useBiblePassageHighlights(displayVerses);
+  const {
+    highlights,
+    patch,
+    refresh: refreshHighlights,
+    upsert,
+    createHighlights,
+  } = useBiblePassageHighlights(displayVerses);
+  // A note being written on a selection, also in place of everything else.
+  const [draft, setDraft] = useState<{ span: BiblePassageSpan; text: string } | null>(null);
   const { ref: contentRef, save: saveScroll, restore: restoreScroll } = useKeepScroll<HTMLDivElement>();
   const [openAppendixId, setOpenAppendixId] = useState<number | null>(null);
   const [editingNote, setEditingNote] = useState<EditableJwlibraryNote | null>(null);
@@ -217,6 +237,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     queueMicrotask(() => {
       setDisplayVerses(verses);
       setOpenHighlight(null);
+      setDraft(null);
       setDisplayLoading(isLoading);
       setDisplayError(error);
       setTabSelectedVerse(soleVerse(verses));
@@ -278,6 +299,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     setDisplayLoading(true);
     setDisplayError(null);
     setOpenHighlight(null);
+    setDraft(null);
     void getBibleVerseRange(bookOrder, chapter, verse, verse).then((result) => {
       setDisplayVerses(result.verses ?? null);
       setDisplayError(result.error ?? null);
@@ -346,6 +368,21 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     restoreScroll();
   }
 
+  const startDraft = useCallback(
+    (span: BiblePassageSpan, text: string) => {
+      saveScroll();
+      setDraft({ span, text });
+    },
+    [saveScroll]
+  );
+
+  function closeDraft() {
+    setDraft(null);
+    restoreScroll();
+  }
+
+  const covered = shown !== undefined || draft !== null;
+
   // Appendix / citation / excerpt panels the study tabs open. Beside the reader they are
   // the shared sidebar; inside a floating window they cover that window's body instead.
   const nested = (
@@ -390,7 +427,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
       windowTab === value ? "data-active:bg-primary/[0.18] data-active:text-accent" : "bg-secondary text-muted-foreground"
     );
   const windowToolbar =
-    floating && !shown ? (
+    floating && !covered ? (
       <div>
         <Tabs value={windowTab} onValueChange={(value) => selectWindowTab(value as "texto" | "notas")}>
           <TabsList className="w-full justify-start gap-1.5 bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:px-3">
@@ -416,14 +453,29 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
       <SurfaceShell
         floatingId={floating?.id}
         open={open}
-        title={floating ? windowTitle : shown ? (shown.note ? "Nota" : "Destaque") : "Referência bíblica"}
-        onBack={shown ? closeHighlight : undefined}
+        title={floating ? windowTitle : draft ? "Nota" : shown ? (shown.note ? "Nota" : "Destaque") : "Referência bíblica"}
+        onBack={draft ? closeDraft : shown ? closeHighlight : undefined}
         onClose={onClose}
         raiseKey={raiseKey}
         overlays={nested}
         toolbar={windowToolbar}
       >
-        {shown && (
+        {draft && viewBookOrder !== null && (
+          <div className="flex flex-col gap-3">
+            {floating && (
+              <Button variant="ghost" size="sm" leftIcon={<ChevronLeft />} onClick={closeDraft} className="-ml-2 self-start">
+                Voltar ao texto
+              </Button>
+            )}
+            <BibleNoteDraft
+              bookOrder={viewBookOrder}
+              span={draft.span}
+              text={draft.text}
+              onSaved={(highlight) => upsert(viewBookOrder, highlight)}
+            />
+          </div>
+        )}
+        {shown && !draft && (
           <div className="flex flex-col gap-3">
             {floating && (
               <Button variant="ghost" size="sm" leftIcon={<ChevronLeft />} onClick={closeHighlight} className="-ml-2 self-start">
@@ -467,15 +519,19 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
           </div>
         )}
         {/* Stays mounted under the detail, so going back finds it as it was. */}
-        <div ref={contentRef} className={shown ? "hidden" : "flex flex-col gap-4"}>
+        <div ref={contentRef} className={covered ? "hidden" : "flex flex-col gap-4"}>
           {(!floating || windowTab === "texto") && (
             <VerseText
               verses={displayVerses}
               isLoading={displayLoading}
               error={displayError}
               highlights={highlights}
-              hidden={!!shown}
+              hidden={covered}
               onOpenHighlight={showHighlight}
+              onCreateHighlight={(spans, colorIndex) => {
+                if (viewBookOrder !== null) createHighlights(viewBookOrder, spans, colorIndex);
+              }}
+              onPickSpan={startDraft}
               headerAction={
                 !floating && canOpenWindow && displayVerses && displayVerses.length > 0 ? (
                   <button

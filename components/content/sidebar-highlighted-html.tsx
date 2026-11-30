@@ -23,7 +23,8 @@ import {
 import { resolveDocumentLocation, type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { HighlightableHtml } from "./highlightable-html";
-import { BiblePassageText } from "./bible-passage-text";
+import { BiblePassageText, type BiblePassageSpan } from "./bible-passage-text";
+import { BibleNoteDraft } from "./bible-note-draft";
 import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import {
   JwlibraryNoteEditorVault,
@@ -58,6 +59,8 @@ type View =
   | { kind: "passage"; label: string; verses: BibleVerseRow[] }
   /** A highlight or note tapped in that passage; going back returns to the passage. */
   | { kind: "verseMark"; label: string; verses: BibleVerseRow[]; id: string; text?: string }
+  /** A note being written on a selection in that passage. */
+  | { kind: "verseDraft"; label: string; verses: BibleVerseRow[]; span: BiblePassageSpan; text: string }
   /** An existing note, being read or edited. */
   | { kind: "note"; noteId: string; editing: boolean }
   /** A highlight with no note: recolour, annotate or delete it. */
@@ -150,11 +153,14 @@ export function SidebarHighlightedHtml({
   const getLocation = useDocumentLocation(mepsDocumentId, symbolHint);
   const { ref: wrapRef, save: saveScroll, restore: restoreScroll } = useKeepScroll<HTMLDivElement>();
   const [view, setView] = useState<View | null>(null);
-  const passage = view?.kind === "passage" || view?.kind === "verseMark" ? view : null;
+  const passage =
+    view?.kind === "passage" || view?.kind === "verseMark" || view?.kind === "verseDraft" ? view : null;
   const {
     highlights: verseHighlights,
     patch: patchVerseHighlight,
     refresh: refreshVerseHighlights,
+    upsert: upsertVerseHighlight,
+    createHighlights: createVerseHighlights,
   } = useBiblePassageHighlights(passage?.verses ?? null);
   const verseMark = view?.kind === "verseMark" ? verseHighlights.find((h) => h.id === view.id) : undefined;
   const verseNote = verseMark?.note
@@ -181,8 +187,8 @@ export function SidebarHighlightedHtml({
   );
 
   const back = useCallback(() => {
-    // From a mark in a passage to the passage; from anything else to the text.
-    if (view?.kind === "verseMark") {
+    // From a mark or a note in a passage to the passage; from anything else to the text.
+    if (view?.kind === "verseMark" || view?.kind === "verseDraft") {
       setView({ kind: "passage", label: view.label, verses: view.verses });
       return;
     }
@@ -194,6 +200,14 @@ export function SidebarHighlightedHtml({
     setView((current) =>
       current?.kind === "passage"
         ? { kind: "verseMark", label: current.label, verses: current.verses, id: highlight.id, text }
+        : current
+    );
+  }, []);
+
+  const pickVerseSpan = useCallback((span: BiblePassageSpan, text: string) => {
+    setView((current) =>
+      current?.kind === "passage"
+        ? { kind: "verseDraft", label: current.label, verses: current.verses, span, text }
         : current
     );
   }, []);
@@ -364,19 +378,23 @@ export function SidebarHighlightedHtml({
         <div className="flex flex-col gap-3">
           {!hostOwnsBack && (
             <Button variant="ghost" size="sm" leftIcon={<ChevronLeft />} onClick={back} className="-ml-2 self-start">
-              {view.kind === "verseMark" ? "Voltar ao texto bíblico" : "Voltar ao trecho"}
+              {view.kind === "verseMark" || view.kind === "verseDraft" ? "Voltar ao texto bíblico" : "Voltar ao trecho"}
             </Button>
           )}
 
           {passage && (
             <>
               {!hostOwnsBack && <span className="font-heading text-[15px]">{passage.label}</span>}
-              <div className={view.kind === "verseMark" ? "hidden" : undefined}>
+              <div className={view.kind === "passage" ? undefined : "hidden"}>
                 <BiblePassageText
                   verses={passage.verses}
                   highlights={verseHighlights}
-                  hidden={view.kind === "verseMark"}
+                  hidden={view.kind !== "passage"}
                   onOpenHighlight={openVerseHighlight}
+                  onCreateHighlight={(spans, colorIndex) =>
+                    createVerseHighlights(passage.verses[0].bookOrder, spans, colorIndex)
+                  }
+                  onPickSpan={pickVerseSpan}
                 />
               </div>
             </>
@@ -416,6 +434,15 @@ export function SidebarHighlightedHtml({
                 );
                 back();
               }}
+            />
+          )}
+
+          {view.kind === "verseDraft" && (
+            <BibleNoteDraft
+              bookOrder={view.verses[0].bookOrder}
+              span={view.span}
+              text={view.text}
+              onSaved={(highlight) => upsertVerseHighlight(view.verses[0].bookOrder, highlight)}
             />
           )}
 
