@@ -320,6 +320,39 @@ export async function replaceJwpubFile(
   return { body };
 }
 
+/**
+ * The "Baixar" version of replaceJwpubFile: the new file was already staged
+ * under a note of its own (downloadAndStagePublication), so it moves behind the
+ * existing card and the staged row goes away — without touching the object.
+ */
+export async function adoptStagedJwpubFile(
+  stagedNoteId: string,
+  noteId: string
+): Promise<{ storagePath?: string; body?: string; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Sessão expirada. Entre novamente." };
+  if (stagedNoteId === noteId) return { error: "Publicação inválida." };
+
+  const { data: staged } = await supabase
+    .from("notes")
+    .select("storage_path")
+    .eq("id", stagedNoteId)
+    .eq("user_id", user.id)
+    .eq("type", "jwpub")
+    .single();
+  const storagePath = staged?.storage_path as string | null | undefined;
+  if (!storagePath) return { error: "Arquivo baixado não encontrado." };
+
+  const { body, error } = await replaceJwpubFile(noteId, storagePath, 0);
+  if (error || body === undefined) return { error: error ?? "Não foi possível atualizar a publicação." };
+
+  await supabase.from("notes").delete().eq("id", stagedNoteId).eq("user_id", user.id);
+  return { storagePath, body };
+}
+
 /** Ownership is enforced by path prefix — every object lives under `${userId}/...`. */
 async function assertOwnedPath(storagePath: string) {
   const supabase = await createClient();

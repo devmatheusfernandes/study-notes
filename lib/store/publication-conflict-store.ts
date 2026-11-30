@@ -17,6 +17,9 @@ interface PublicationConflictState {
   answer: (choice: PublicationConflictChoice) => void;
 }
 
+/** Questions are asked one at a time — an upload and a download can both be waiting. */
+let queue: Promise<unknown> = Promise.resolve();
+
 /**
  * "You already have this publication" — asked from `useFileUpload`, which is
  * used by components that can unmount mid-upload, so the question is rendered
@@ -25,11 +28,13 @@ interface PublicationConflictState {
 export const usePublicationConflictStore = create<PublicationConflictState>((set, get) => ({
   conflict: null,
   resolver: null,
-  ask: (conflict) =>
-    new Promise((resolve) => {
-      get().resolver?.("cancel");
-      set({ conflict, resolver: resolve });
-    }),
+  ask: (conflict) => {
+    const next = queue.then(
+      () => new Promise<PublicationConflictChoice>((resolve) => set({ conflict, resolver: resolve }))
+    );
+    queue = next;
+    return next;
+  },
   answer: (choice) => {
     const { resolver } = get();
     if (!resolver) return;

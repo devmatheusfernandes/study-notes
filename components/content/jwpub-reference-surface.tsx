@@ -76,6 +76,7 @@ function usePublicationDownload(
     setProgress({ stage: "Iniciando", percent: 0 });
     try {
       const result = await downloadAndIngestPublication(mepsDocumentId, setProgress);
+      if (result.cancelled) return;
       if (!result.ok || !result.noteId) {
         notify.error("Não foi possível baixar", result.error);
         return;

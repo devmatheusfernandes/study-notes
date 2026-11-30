@@ -1,7 +1,11 @@
 "use client";
 
 import { downloadAndStagePublication } from "@/app/(app)/publication-download-actions";
-import { getFileUrl } from "@/app/(app)/files-actions";
+import { adoptStagedJwpubFile, getFileUrl } from "@/app/(app)/files-actions";
+import { deleteNotePermanently } from "@/app/(app)/notes-actions";
+import { useNotesStore } from "@/lib/store/notes-store";
+import { usePublicationConflictStore } from "@/lib/store/publication-conflict-store";
+import { existingCopiesOf } from "./existing";
 import { ingestJwpub } from "./ingest";
 import { enqueueNoteForVectorization } from "@/lib/vector/queue-actions";
 import { useIngestProgressStore, type IngestProgress } from "@/lib/store/ingest-progress-store";
@@ -11,6 +15,8 @@ export interface DownloadPublicationResult {
   noteId?: string;
   title?: string;
   error?: string;
+  /** The user already had it and chose not to go on — nothing to report. */
+  cancelled?: boolean;
 }
 
 /**
@@ -54,7 +60,7 @@ export async function downloadAndIngestPublication(
   }
   report(35, "Lendo o arquivo");
 
-  const { noteId, storagePath, title } = staged.publication;
+  const { noteId: stagedNoteId, storagePath, title } = staged.publication;
 
   const urlResult = await getFileUrl(storagePath);
   if (urlResult.error || !urlResult.url) {
@@ -70,6 +76,31 @@ export async function downloadAndIngestPublication(
     return { ok: false, error: "Publicação baixada, mas não foi possível lê-la." };
   }
 
+  // The cited document may be missing only because the copy in the library is
+  // an older edition — same question the upload asks.
+  let noteId = stagedNoteId;
+  let updating = false;
+  const copies = await existingCopiesOf(blob);
+  if (copies.length > 0) {
+    const choice = await usePublicationConflictStore.getState().ask({
+      title: copies[0].title,
+      copies: copies.length,
+    });
+    if (choice === "cancel") {
+      await deleteNotePermanently(stagedNoteId).catch(() => {});
+      return { ok: false, cancelled: true };
+    }
+    if (choice === "update") {
+      const adopted = await adoptStagedJwpubFile(stagedNoteId, copies[0].noteId);
+      if (adopted.error || adopted.body === undefined) {
+        return { ok: false, error: adopted.error ?? "Não foi possível atualizar a publicação." };
+      }
+      noteId = copies[0].noteId;
+      updating = true;
+      useNotesStore.getState().setNoteFile(noteId, { storagePath: adopted.storagePath, body: adopted.body });
+    }
+  }
+
   // ingestJwpub publishes its own percentage per publication; fold it into the
   // 45–100 part of this one.
   report(45, "Processando");
@@ -79,7 +110,7 @@ export async function downloadAndIngestPublication(
   });
   let ingestResult: Awaited<ReturnType<typeof ingestJwpub>>;
   try {
-    ingestResult = await ingestJwpub(blob, noteId);
+    ingestResult = await ingestJwpub(blob, noteId, undefined, { keepPreviousOnParseFailure: updating });
   } finally {
     unsubscribe();
   }
@@ -88,6 +119,7 @@ export async function downloadAndIngestPublication(
   }
 
   void enqueueNoteForVectorization(noteId);
+  if (updating && ingestResult.title) useNotesStore.getState().setNoteTitle(noteId, ingestResult.title);
 
   report(100, "Concluído");
   return { ok: true, noteId, title: ingestResult.title ?? title };

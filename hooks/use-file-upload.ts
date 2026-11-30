@@ -13,8 +13,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { ALLOWED_EXTENSIONS, FILES_BUCKET, isParseOnlyJwpub } from "@/lib/storage-config";
 import { ingestJwpubWithFeedback } from "@/lib/jwpub/ingest";
-import { stripYearSuffix } from "@/lib/jwpub/symbol";
-import { findExistingPublications } from "@/app/(app)/jwpub-actions";
+import { existingCopiesOf } from "@/lib/jwpub/existing";
 import { usePublicationConflictStore } from "@/lib/store/publication-conflict-store";
 import {
   isNoteImportFile,
@@ -92,27 +91,6 @@ async function uploadFilesDirect(allFiles: File[], folderId?: string): Promise<U
   }
 
   return { files: uploaded, error: firstError };
-}
-
-/**
- * The copies of this `.jwpub` already in the library. Best-effort: a file that
- * can't be read, or no connection, just uploads the ordinary way (and fails
- * there, with its own message, if it has to).
- */
-async function existingCopiesOf(file: File) {
-  try {
-    const { readJwpubMeta } = await import("@/lib/jwpub/parser");
-    const meta = await readJwpubMeta(file);
-    const symbol = stripYearSuffix(meta.symbol, meta.year);
-    return await findExistingPublications({
-      symbol,
-      mepsLanguageIndex: meta.mepsLanguageIndex,
-      issueTagNumber: meta.issueTagNumber,
-      year: symbol === meta.symbol ? null : meta.year,
-    });
-  } catch {
-    return [];
-  }
 }
 
 /** Sends the new file (unless it's too big to keep) and swaps it in behind the existing card. */
