@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { JwpubSidePanel } from "./jwpub-side-panel";
 import { RsvpButton } from "@/components/content/rsvp-button";
 import { ReferenceContentSkeleton } from "./reference-surface-skeleton";
 import { SidebarHighlightedHtml } from "./sidebar-highlighted-html";
+import { useExtractImages } from "./use-extract-images";
 
 /** The cited article's name out of `Extract.Caption`'s `<span class="etitle">…</span>`. */
 function captionTitle(caption: string | null): string | null {
@@ -18,6 +19,12 @@ function captionTitle(caption: string | null): string | null {
 function captionLocation(caption: string | null): string | null {
   const match = caption?.match(/class="eloc"[^>]*>([^<]*)</);
   return match ? match[1].replace(/&nbsp;/g, " ").trim() || null : null;
+}
+
+/** An excerpt's text, with the illustrations the archive didn't carry (see lib/jwpub/extract-images.ts). */
+function ExtractBody(props: ComponentProps<typeof SidebarHighlightedHtml>) {
+  const html = useExtractImages(props.html, props.mepsDocumentId ?? null);
+  return <SidebarHighlightedHtml {...props} html={html} />;
 }
 
 /** One embedded excerpt, already sanitized at write time. Mirrors JwpubExtract in lib/jwpub/types.ts. */
@@ -111,7 +118,7 @@ export function JwpubExtractSurface({
               ) : null}
 
               {/* The user's highlights and a margin square for each note, which opens in place with a "Voltar ao trecho" (see SidebarHighlightedHtml). */}
-              <SidebarHighlightedHtml
+              <ExtractBody
                 html={extract.html}
                 mepsDocumentId={extract.refMepsDocumentId}
                 symbolHint={extract.refSymbol}
@@ -122,7 +129,7 @@ export function JwpubExtractSurface({
                     back ? { extractId: id, back, title: passageTitle } : prev?.extractId === id ? null : prev
                   );
                 }}
-                className="text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2 [&_img]:my-2 [&_img]:max-w-full"
+                className="text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2 [&_img]:my-2 [&_img]:h-auto [&_img]:max-w-full"
               />
 
               {onOpenSource && extract.refMepsDocumentId !== null && (
