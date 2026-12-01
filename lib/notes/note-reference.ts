@@ -112,12 +112,27 @@ export const NOTE_REFERENCE_TRIGGER = "@";
 
 /**
  * "th 2", "th cap. 2", "bt lição 5", "sfga-Ba 3", a bare "th", and with
- * paragraphs "sfg 1:5", "sfg 1:5, 6, 10, 13.5" or "sfg cap. 1 par. 5".
+ * paragraphs "sfg 1:5", "sfg 1:5, 6, 10, 13.5" or "sfg cap. 1 par. 5". A
+ * publication that is one single document takes them with no chapter:
+ * "s-27b §13", "s-27b par. 13".
  *
  * The connector words are optional noise people write naturally.
  */
 const PUBLICATION_PATTERN =
-  /^([a-z][a-z0-9]{0,7}(?:-[a-z0-9]{1,4}){0,2})\s*(?:(?:cap\.?|cap[íi]tulo|li[çc][ãa]o|estudo|parte|artigo|se[çc][ãa]o)?\s*(\d{1,3})(?:\s*(?::|,?\s*(?:par[áa]grafos?|pars?\.|§§?))\s*(\d[\d\s,;.e–—-]*))?)?$/i;
+  /^([a-z][a-z0-9]{0,7}(?:-[a-z0-9]{1,4}){0,2})(?:\s*(?:(?:cap\.?|cap[íi]tulo|li[çc][ãa]o|estudo|parte|artigo|se[çc][ãa]o)?\s*(\d{1,3})(?:\s*(?::|,?\s*(?:par[áa]grafos?|pars?\.|§§?))\s*(\d[\d\s,;.e–—-]*))?)?|(?:\s*,\s*|\s+)(?:par[áa]grafos?|pars?\.?|§§?)\s*(\d[\d\s,;.e–—-]*))$/i;
+
+/** Brazilian editions carry a suffix nobody types: "S-27b-Ba" is cited as "S-27b". */
+const REGION_SUFFIX = /-ba$/;
+
+/** The library symbol a typed one names, or null. An exact match wins over the suffixed edition. */
+export function matchPublicationSymbol(raw: string, knownSymbols: ReadonlySet<string>): string | null {
+  const symbol = raw.toLowerCase();
+  if (knownSymbols.has(symbol)) return symbol;
+  return knownSymbols.has(`${symbol}-ba`) ? `${symbol}-ba` : null;
+}
+
+/** The symbol as a person writes it in a note. */
+export const citationSymbol = (symbol: string) => symbol.replace(REGION_SUFFIX, "");
 
 /**
  * A publication reference is only recognised when the symbol is actually in
@@ -134,14 +149,15 @@ export function parsePublicationReference(
   const match = PUBLICATION_PATTERN.exec(raw.trim());
   if (!match) return null;
 
-  const symbol = match[1].toLowerCase();
-  if (!knownSymbols.has(symbol)) return null;
+  const symbol = matchPublicationSymbol(match[1], knownSymbols);
+  if (!symbol) return null;
 
   const chapter = match[2] ? Number(match[2]) : null;
   if (chapter !== null && (!Number.isFinite(chapter) || chapter < 1)) return null;
 
-  if (!match[3]) return { kind: "publication", symbol, chapter };
-  const paragraphs = parseParagraphList(match[3]);
+  const list = match[3] ?? match[4];
+  if (!list) return { kind: "publication", symbol, chapter };
+  const paragraphs = parseParagraphList(list);
   return paragraphs ? { kind: "publication", symbol, chapter, paragraphs: formatParagraphList(paragraphs) } : null;
 }
 
@@ -164,7 +180,7 @@ export function formatNoteReference(ref: NoteReference): string {
   if (ref.kind === "strong") return ref.strongId;
   if (ref.kind === "verses" || ref.kind === "extract" || ref.kind === "pubref") return "";
   return ref.chapter === null
-    ? ref.symbol.toUpperCase()
+    ? `${ref.symbol.toUpperCase()}${ref.paragraphs ? ` §${ref.paragraphs}` : ""}`
     : `${ref.symbol.toUpperCase()} ${ref.chapter}${ref.paragraphs ? `:${ref.paragraphs}` : ""}`;
 }
 

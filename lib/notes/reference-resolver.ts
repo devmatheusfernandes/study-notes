@@ -301,14 +301,14 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
     return {
       citedPids,
       pid: citedPids.length > 0 ? String(citedPids[0]) : undefined,
-      query: `cap. ${reference.chapter}, par. ${formatParagraphList(refs, ", ")}`,
+      query: `${reference.chapter === null ? "" : `cap. ${reference.chapter}, `}par. ${formatParagraphList(refs, ", ")}`,
     };
   };
 
   const { reference: resolved, error } =
     reference.documentId !== undefined && reference.publicationId
       ? await resolvePublicationChapterById(reference.publicationId, reference.documentId, !!reference.isGlobal)
-      : await resolvePublicationReference(reference.symbol, reference.chapter);
+      : await resolvePublicationReference(reference.symbol, reference.chapter, !!reference.paragraphs);
 
   if (!resolved) {
     const shared =

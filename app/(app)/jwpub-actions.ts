@@ -1102,7 +1102,9 @@ export interface ResolvedPublicationReference {
  */
 export async function resolvePublicationReference(
   symbol: string,
-  chapter: number | null
+  chapter: number | null,
+  /** Paragraphs were cited: with no chapter, that only means something in a one-document publication. */
+  citesParagraphs = false
 ): Promise<{ reference?: ResolvedPublicationReference; error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão expirada." };
@@ -1133,6 +1135,7 @@ export async function resolvePublicationReference(
       .order("position", { ascending: true });
 
     if (!chapters || chapters.length === 0) return { error: "Publicação sem capítulos." };
+    if (citesParagraphs && chapter === null && chapters.length > 1) return { error: chapterNeeded(publication.title) };
 
     const match = chapter === null ? chapters[0] : await findChapterByNumber(supabase, { table: "jwpub_chapters", publicationId: publication.id }, chapters, chapter);
     if (!match) {
@@ -1180,6 +1183,9 @@ export async function resolvePublicationReference(
     .order("position", { ascending: true });
 
   if (!globalChapters || globalChapters.length === 0) return { error: "Publicação sem capítulos." };
+  if (citesParagraphs && chapter === null && globalChapters.length > 1) {
+    return { error: chapterNeeded(globalPublication.title) };
+  }
 
   const globalMatch = chapter === null ? globalChapters[0] : await findChapterByNumber(
           supabase,
@@ -1210,6 +1216,9 @@ export async function resolvePublicationReference(
     },
   };
 }
+
+const chapterNeeded = (title: string) =>
+  `A publicação "${title}" tem vários capítulos: informe qual (ex.: "1:5").`;
 
 /**
  * Opens one exact chapter by id — the resolution path for a reference the

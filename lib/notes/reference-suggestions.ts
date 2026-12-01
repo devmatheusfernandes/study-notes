@@ -15,7 +15,7 @@ import {
   parseBibleReference,
 } from "@/lib/bible/parse-reference";
 import { BIBLE_BOOK_ABBREVIATIONS_PT } from "@/lib/bible/book-abbreviations";
-import { parseNoteReference, type NoteReference } from "./note-reference";
+import { citationSymbol, matchPublicationSymbol, parseNoteReference, type NoteReference } from "./note-reference";
 import type { ChapterTitleHit, VideoTitleHit } from "@/app/(app)/note-reference-search-actions";
 import type { WolHit } from "@/app/(app)/wol-lookup-actions";
 import type { StrongEntry } from "@/lib/strong/types";
@@ -103,10 +103,10 @@ export function publicationScopeOf(
   query: string,
   symbols: ReadonlySet<string>
 ): { symbol: string; rest: string } | null {
-  const match = /^\s*([a-z][a-z0-9]{0,6}(?:-\d{1,2})?)(\s+)([\s\S]*)$/i.exec(query);
+  const match = /^\s*([a-z][a-z0-9]{0,7}(?:-[a-z0-9]{1,4}){0,2})(\s+)([\s\S]*)$/i.exec(query);
   if (!match) return null;
-  const symbol = match[1].toLowerCase();
-  if (!symbols.has(symbol)) return null;
+  const symbol = matchPublicationSymbol(match[1], symbols);
+  if (!symbol) return null;
   return { symbol, rest: match[3] };
 }
 
@@ -133,19 +133,26 @@ export function buildReferenceSuggestions(
         text: `(${formatBibleReference(parsed)})`,
         reference: parsed,
       });
-    } else if (parsed.kind === "publication" && parsed.chapter !== null) {
+    } else if (parsed.kind === "publication" && (parsed.chapter !== null || parsed.paragraphs)) {
       // A bare symbol ("it", chapter null) deliberately gets no insert row
       // here — see the scope block below, which turns naming the publication
       // into "search inside it" instead of jumping straight to its first
       // chapter.
       const publication = publications.find((p) => p.symbol === parsed.symbol);
+      const name = publication?.title ?? parsed.symbol.toUpperCase();
+      const list = parsed.paragraphs?.replace(/,/g, ", ");
+      const short = citationSymbol(parsed.symbol);
       items.push({
         type: "insert",
-        label: `${publication?.title ?? parsed.symbol.toUpperCase()} — ${parsed.chapter}${
-          parsed.paragraphs ? `, par. ${parsed.paragraphs.replace(/,/g, ", ")}` : ""
-        }`,
+        label:
+          parsed.chapter === null
+            ? `${name} — par. ${list}`
+            : `${name} — ${parsed.chapter}${list ? `, par. ${list}` : ""}`,
         hint: "Publicação",
-        text: `(${parsed.symbol} ${parsed.chapter}${parsed.paragraphs ? `:${parsed.paragraphs.replace(/,/g, ", ")}` : ""})`,
+        text:
+          parsed.chapter === null
+            ? `(${short} §${list})`
+            : `(${short} ${parsed.chapter}${list ? `:${list}` : ""})`,
         reference: parsed,
       });
     }
@@ -272,7 +279,7 @@ export function buildReferenceSuggestions(
     // The insert row above already covers a fully-numbered match ("it 202");
     // a bare symbol match ("it") still needs its prefix row so selecting it
     // enters the scoped search above instead of being silently dropped.
-    if (parsed?.kind === "publication" && parsed.symbol === publication.symbol && parsed.chapter !== null) {
+    if (parsed?.kind === "publication" && parsed.symbol === publication.symbol && (parsed.chapter !== null || parsed.paragraphs)) {
       continue;
     }
     items.push({
