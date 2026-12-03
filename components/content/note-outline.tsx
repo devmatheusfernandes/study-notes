@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
-import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Vault, VaultContent, VaultTitle } from "@/components/ui/vault";
 import {
@@ -174,6 +175,45 @@ function useCenteredGap(aside: HTMLElement | null) {
   return gap;
 }
 
+interface OutlineRow {
+  item: OutlineItem;
+  /** Identity that survives edits elsewhere in the note: level + text + which repeat it is. */
+  key: string;
+  /** Has deeper headings right under it in the list, so the list can fold them away. */
+  hasChildren: boolean;
+}
+
+function outlineRows(listed: OutlineItem[]): OutlineRow[] {
+  const seen = new Map<string, number>();
+  return listed.map((item, index) => {
+    const base = `${item.level}|${item.text}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    const next = listed[index + 1];
+    return { item, key: `${base}|${n}`, hasChildren: !!next && next.level > item.level };
+  });
+}
+
+/**
+ * The rows the list shows with some of them folded away (Google Docs' outline:
+ * folding a heading here hides its sub-headings in the list only, never in the
+ * note), and for each hidden row the visible one it went under.
+ */
+function visibleRows(rows: OutlineRow[], folded: Set<string>) {
+  const shown: OutlineRow[] = [];
+  const shownAs = new Map<number, number>();
+  let foldedAt: OutlineRow | null = null;
+  for (const row of rows) {
+    if (foldedAt && row.item.level > foldedAt.item.level) {
+      shownAs.set(row.item.pos, foldedAt.item.pos);
+      continue;
+    }
+    foldedAt = row.hasChildren && folded.has(row.key) ? row : null;
+    shown.push(row);
+  }
+  return { shown, shownAs };
+}
+
 /**
  * The note's headings as a clickable list — Google Docs' document outline.
  * Built from the text itself, so there is nothing to save. A column in the empty
@@ -193,6 +233,32 @@ export function NoteOutline({
 
   const listed = items.filter((item) => item.text);
   const topLevel = Math.min(...listed.map((item) => item.level));
+  // Folded in the list only — kept for as long as the note is open.
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const rows = useMemo(() => outlineRows(listed), [listed]);
+  const { shown, shownAs } = useMemo(() => visibleRows(rows, folded), [rows, folded]);
+  const anyChildren = rows.some((row) => row.hasChildren);
+  // Reading inside a folded part: the heading it is folded under stays marked.
+  const activeShown = active === null ? null : (shownAs.get(active) ?? active);
+
+  // Rows animate only while a fold is opening/closing: a row's key holds its
+  // text, so typing in a heading would otherwise slide its row out and back in.
+  const [foldAnimating, setFoldAnimating] = useState(false);
+  useEffect(() => {
+    if (!foldAnimating) return;
+    const timer = setTimeout(() => setFoldAnimating(false), 300);
+    return () => clearTimeout(timer);
+  }, [foldAnimating, folded]);
+
+  function toggleFold(key: string) {
+    setFoldAnimating(true);
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
   const anyOpen = items.some((item) => item.collapsible && !item.collapsed);
   const showCollapse = canCollapse && editor.isEditable && items.some((item) => item.collapsible);
 
@@ -221,23 +287,52 @@ export function NoteOutline({
           Os títulos da nota aparecem aqui.
         </p>
       ) : (
-        listed.map((item) => (
-          <Button
-            key={item.pos}
-            variant="ghost"
-            size="sm"
-            onClick={() => select(item.pos)}
-            aria-current={item.pos === active ? "location" : undefined}
-            title={item.text}
-            className={cn(
-              "h-auto w-full justify-start whitespace-normal rounded-xl py-1.5 pr-2 text-left text-[12.5px] leading-snug",
-              item.pos === active ? "bg-primary/15 text-accent" : "text-muted-foreground"
-            )}
-            style={{ paddingLeft: `${8 + (item.level - topLevel) * 12}px` }}
-          >
-            <span className="line-clamp-2">{item.text}</span>
-          </Button>
-        ))
+        <AnimatePresence initial={false}>
+          {shown.map(({ item, key, hasChildren }) => {
+            const isFolded = folded.has(key);
+            return (
+              <motion.div
+                key={key}
+                initial={foldAnimating ? { height: 0, opacity: 0 } : false}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={foldAnimating ? { height: 0, opacity: 0 } : undefined}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="flex items-start overflow-hidden"
+                style={{ paddingLeft: `${(item.level - topLevel) * 12}px` }}
+              >
+                {hasChildren ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => toggleFold(key)}
+                    aria-label={isFolded ? `Mostrar subtítulos de ${item.text}` : `Ocultar subtítulos de ${item.text}`}
+                    aria-expanded={!isFolded}
+                    className="mt-0.5 size-6 shrink-0 rounded-full text-muted-foreground"
+                  >
+                    <ChevronRight
+                      className={cn("size-3.5 transition-transform duration-200", !isFolded && "rotate-90")}
+                    />
+                  </Button>
+                ) : (
+                  anyChildren && <span aria-hidden className="size-6 shrink-0" />
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => select(item.pos)}
+                  aria-current={item.pos === activeShown ? "location" : undefined}
+                  title={item.text}
+                  className={cn(
+                    "h-auto min-w-0 flex-1 justify-start whitespace-normal rounded-xl px-2 py-1.5 text-left text-[12.5px] leading-snug",
+                    item.pos === activeShown ? "bg-primary/15 text-accent" : "text-muted-foreground"
+                  )}
+                >
+                  <span className="line-clamp-2">{item.text}</span>
+                </Button>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       )}
     </nav>
   );
@@ -253,12 +348,23 @@ export function NoteOutline({
     );
   }
 
-  if (!open) return null;
   return (
-    <aside ref={setAside} className="absolute bottom-0 right-full top-0 w-56" style={{ marginRight: gap }}>
-      <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain pb-4 scrollbar-none">
-        {content}
-      </div>
-    </aside>
+    <AnimatePresence>
+      {open && (
+        <motion.aside
+          ref={setAside}
+          initial={{ opacity: 0, x: -16 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -16 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="absolute bottom-0 right-full top-0 w-56"
+          style={{ marginRight: gap }}
+        >
+          <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain pb-4 scrollbar-none">
+            {content}
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 }
