@@ -55,7 +55,7 @@ export class SupabaseYjsProvider {
 
   constructor(
     private readonly supabase: SupabaseClient,
-    private readonly noteId: string,
+    readonly noteId: string,
     readonly doc: Y.Doc,
     private readonly opts: { canWrite: boolean; user: PresenceUser }
   ) {

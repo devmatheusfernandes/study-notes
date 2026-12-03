@@ -6,7 +6,12 @@ import { TextSelection } from "@tiptap/pm/state";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Vault, VaultContent, VaultTitle } from "@/components/ui/vault";
-import { sectionEnd, topLevelChildren } from "@/lib/tiptap/collapsible-headings";
+import {
+  collapsedHeadings,
+  sectionEnd,
+  setHeadingCollapsed,
+  topLevelChildren,
+} from "@/lib/tiptap/collapsible-headings";
 import { cn } from "@/lib/utils";
 
 /** Where a heading counts as "being read" and where a jump lands — just under the sticky note header. */
@@ -33,6 +38,7 @@ interface OutlineItem {
 
 function readOutline(editor: Editor): OutlineItem[] {
   const children = topLevelChildren(editor.state.doc);
+  const collapsed = collapsedHeadings(editor.state, children);
   return children.flatMap((child, index) => {
     if (child.node.type.name !== "heading") return [];
     return [
@@ -41,7 +47,7 @@ function readOutline(editor: Editor): OutlineItem[] {
         level: child.node.attrs.level as number,
         text: child.node.textContent.trim(),
         collapsible: sectionEnd(children, index) > index + 1,
-        collapsed: Boolean(child.node.attrs.collapsed),
+        collapsed: collapsed.has(child.pos),
       },
     ];
   });
@@ -66,14 +72,18 @@ function goToHeading(editor: Editor, pos: number) {
   const target = children.findIndex((c) => c.pos === pos);
   if (target === -1) return;
 
-  const tr = editor.state.tr;
+  const { state } = editor;
+  const collapsed = collapsedHeadings(state, children);
+  const tr = state.tr;
+  let changed = false;
   for (let i = 0; i < target; i++) {
-    const { node, pos: at } = children[i];
-    if (node.type.name === "heading" && node.attrs.collapsed && sectionEnd(children, i) > target) {
-      tr.setNodeMarkup(at, undefined, { ...node.attrs, collapsed: false });
+    const { pos: at } = children[i];
+    if (collapsed.has(at) && sectionEnd(children, i) > target) {
+      setHeadingCollapsed(state, tr, at, false);
+      changed = true;
     }
   }
-  if (tr.docChanged) editor.view.dispatch(tr);
+  if (changed) editor.view.dispatch(tr);
 
   requestAnimationFrame(() => {
     const el = headingElement(editor, pos);
@@ -84,17 +94,21 @@ function goToHeading(editor: Editor, pos: number) {
 }
 
 function setAllCollapsed(editor: Editor, collapsed: boolean) {
-  const children = topLevelChildren(editor.state.doc);
-  const { from } = editor.state.selection;
-  const tr = editor.state.tr;
+  const { state } = editor;
+  const children = topLevelChildren(state.doc);
+  const current = collapsedHeadings(state, children);
+  const { from } = state.selection;
+  const tr = state.tr;
+  let changed = false;
   let hidingCaret: number | null = null;
 
   children.forEach((child, index) => {
     if (child.node.type.name !== "heading") return;
     const end = sectionEnd(children, index);
     if (end === index + 1) return;
-    if (Boolean(child.node.attrs.collapsed) !== collapsed) {
-      tr.setNodeMarkup(child.pos, undefined, { ...child.node.attrs, collapsed });
+    if (current.has(child.pos) !== collapsed) {
+      setHeadingCollapsed(state, tr, child.pos, collapsed);
+      changed = true;
     }
     const last = children[end - 1];
     if (hidingCaret === null && from >= child.pos + child.node.nodeSize && from < last.pos + last.node.nodeSize) {
@@ -104,7 +118,7 @@ function setAllCollapsed(editor: Editor, collapsed: boolean) {
 
   // A caret left inside what just got hidden would type into nothing — park it on the heading.
   if (collapsed && hidingCaret !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(hidingCaret + 1)));
-  if (tr.docChanged) editor.view.dispatch(tr);
+  if (changed) editor.view.dispatch(tr);
 }
 
 /** The heading the reader is in: the last visible one that has reached the top of the screen. */

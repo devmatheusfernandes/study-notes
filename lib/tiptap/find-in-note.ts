@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { sectionEnd, topLevelChildren } from "./collapsible-headings";
+import { collapsedHeadings, sectionEnd, setHeadingCollapsed, topLevelChildren } from "./collapsible-headings";
 
 export interface FindMatch {
   from: number;
@@ -132,12 +132,14 @@ function expandSectionsHiding(editor: Editor, pos: number) {
   const at = children.findIndex((child) => pos >= child.pos && pos < child.pos + child.node.nodeSize);
   if (at === -1) return;
 
-  const tr = editor.state.tr;
+  const { state } = editor;
+  const collapsed = collapsedHeadings(state, children);
+  const tr = state.tr;
   let changed = false;
   children.forEach((child, i) => {
-    if (i >= at || child.node.type.name !== "heading" || !child.node.attrs.collapsed) return;
+    if (i >= at || !collapsed.has(child.pos)) return;
     if (sectionEnd(children, i) > at) {
-      tr.setNodeMarkup(child.pos, undefined, { ...child.node.attrs, collapsed: false });
+      setHeadingCollapsed(state, tr, child.pos, false);
       changed = true;
     }
   });

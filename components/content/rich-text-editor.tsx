@@ -664,7 +664,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
          what the rule is guarding against. */
        
       FindInNote,
-      CollapsibleHeadings.configure({ isEnabled: () => !isMobileRef.current }),
+      CollapsibleHeadings.configure({
+        isEnabled: () => !isMobileRef.current,
+        // Shared note: each person's own folding, not synced (see collapsible-headings.ts).
+        localStorageKey: collabProvider ? `study-notes:collapsed:${collabProvider.noteId}` : null,
+      }),
       NoteReferenceMark.configure({ getKnownSymbols }),
       ReferenceSuggestion.configure({
         char: NOTE_REFERENCE_TRIGGER,
