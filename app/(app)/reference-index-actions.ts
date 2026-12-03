@@ -31,8 +31,8 @@ export interface IndexedPublication {
 /** [publicationIndex, documentId, title] — a tuple, since 6.000+ objects with repeated key names are most of the payload. */
 export type IndexedChapter = [number, number, string];
 
-/** [videoId, title] */
-export type IndexedVideo = [string, string];
+/** [videoId, title, first published (ms since epoch) or null] — the date orders same-titled series ("Boletim do Corpo Governante") newest first. */
+export type IndexedVideo = [string, string, number | null];
 
 export interface ReferenceTitleIndex {
   version: string;
@@ -65,7 +65,9 @@ async function fingerprint(supabase: SupabaseClient): Promise<string> {
     count(supabase, "global_publication_chapters", "document_id"),
     count(supabase, "global_videos", "id"),
   ]);
-  return `${ownPublications}:${ownChapters}:${globalChapters}:${videos}`;
+  // The leading "v2" is the payload's shape: bump it when IndexedVideo/IndexedChapter
+  // change, or devices keep the old cached index until a count happens to move.
+  return `v2:${ownPublications}:${ownChapters}:${globalChapters}:${videos}`;
 }
 
 export async function getReferenceTitleIndexVersion(): Promise<{ version?: string; error?: string }> {
@@ -123,8 +125,8 @@ export async function getReferenceTitleIndex(): Promise<{ index?: ReferenceTitle
           .order("position")
           .range(from, to)
       ),
-      readAll<{ id: string; title: string }>((from, to) =>
-        supabase.from("global_videos").select("id, title").order("id").range(from, to)
+      readAll<{ id: string; title: string; first_published: string | null }>((from, to) =>
+        supabase.from("global_videos").select("id, title, first_published").order("id").range(from, to)
       ),
     ]);
 
@@ -156,7 +158,9 @@ export async function getReferenceTitleIndex(): Promise<{ index?: ReferenceTitle
         version,
         publications,
         chapters,
-        videos: videos.filter((v) => v.title).map((v): IndexedVideo => [v.id, v.title]),
+        videos: videos
+          .filter((v) => v.title)
+          .map((v): IndexedVideo => [v.id, v.title, v.first_published ? Date.parse(v.first_published) || null : null]),
       },
     };
   } catch {

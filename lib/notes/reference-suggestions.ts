@@ -67,6 +67,10 @@ export type ReferenceSuggestionItem =
     };
 
 const MAX_ITEMS = 7;
+
+function formatVideoDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(" de ", " ");
+}
 /** An issue's whole table of contents is the answer there — the menu scrolls instead of cutting it. */
 const MAX_ISSUE_ITEMS = 40;
 
@@ -336,6 +340,8 @@ export function buildReferenceSuggestions(
       hint: "Vídeo",
       text: `(${video.title})`,
       reference: { kind: "video", videoId: video.videoId, title: video.title },
+      // Series share long titles — the date is what tells "Boletim … n.º 3" of 2024 from 2025's.
+      meta: video.publishedAt ? formatVideoDate(video.publishedAt) : undefined,
     });
   }
 

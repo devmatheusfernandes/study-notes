@@ -17,6 +17,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { searchOwnChapterTitles, searchOwnChapterTitlesInPublication } from "./jwpub-actions";
+import { titleSearchWords } from "@/lib/notes/title-words";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -33,6 +34,8 @@ export interface ChapterTitleHit {
 export interface VideoTitleHit {
   videoId: string;
   title: string;
+  /** ms since epoch, when known — shown in the menu so same-titled videos can be told apart. */
+  publishedAt?: number | null;
 }
 
 const CHAPTER_LIMIT = 5;
@@ -108,13 +111,23 @@ async function searchGlobalChapterTitlesInPublication(
 }
 
 async function searchGlobalVideoTitles(supabase: SupabaseClient, query: string): Promise<VideoTitleHit[]> {
-  const { data } = await supabase
-    .from("global_videos")
-    .select("id, title")
-    .ilike("title", `%${query}%`)
-    .limit(VIDEO_LIMIT);
+  // Every word must appear (in any order), newest first: the whole query as one
+  // substring missed "Boletim do Corpo Governante 2025" outright, and without an
+  // order the same-titled series came back in whatever order Postgres had them.
+  // Accented letters become `_` so "governanca" still finds "governança".
+  const words = titleSearchWords(query);
+  if (words.length === 0) return [];
+  let request = supabase.from("global_videos").select("id, title, first_published");
+  for (const word of words) {
+    request = request.ilike("title", `%${word.replace(/[^a-z0-9]/g, "_").replace(/[aeiouc]/g, "_")}%`);
+  }
+  const { data } = await request.order("first_published", { ascending: false, nullsFirst: false }).limit(VIDEO_LIMIT);
 
-  return (data ?? []).map((row) => ({ videoId: row.id, title: row.title }));
+  return (data ?? []).map((row) => ({
+    videoId: row.id,
+    title: row.title,
+    publishedAt: row.first_published ? Date.parse(row.first_published) || null : null,
+  }));
 }
 
 export async function searchNoteReferenceCandidates(

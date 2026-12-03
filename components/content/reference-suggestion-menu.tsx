@@ -101,7 +101,8 @@ export function ReferenceSuggestionMenu({
           )}
         >
           {iconFor(item.hint)}
-          <span className="min-w-0 flex-1 truncate text-[13.5px]">{item.label}</span>
+          {/* Two lines before cutting: long same-prefix titles ("Boletim do Corpo Governante …") differ only at the end. */}
+          <span className="line-clamp-2 min-w-0 flex-1 text-[13.5px] leading-snug">{item.label}</span>
           <span className="shrink-0 font-mono text-[10px] tracking-[0.06em] text-muted-foreground">
             {item.type === "insert" ? (item.meta ?? "inserir") : item.hint}
           </span>

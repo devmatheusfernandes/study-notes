@@ -6,6 +6,7 @@ import {
 import { searchNoteReferenceCandidates, type ChapterTitleHit } from "@/app/(app)/note-reference-search-actions";
 import type { ReferenceSearchResults } from "@/lib/notes/reference-suggestions";
 import { idbGet, idbPut, isOfflineStorageAvailable } from "@/lib/offline/idb";
+import { rankTitle, titleSearchWords } from "@/lib/notes/title-words";
 
 /**
  * Local search over every chapter/article and video title the "@" menu can
@@ -165,16 +166,22 @@ function searchLocal(
     .map((s) => toHit(s.i))
     .filter((h) => !ownIds.has(h.documentId));
 
-  const foundVideos: { i: number; score: number }[] = [];
+  // Videos: word-level match, and newest first within the same match quality —
+  // a series like "Boletim do Corpo Governante" shares its whole title prefix,
+  // so the row order used to be the table's id order (all 2024 on top).
+  const words = titleSearchWords(query);
+  const foundVideos: { i: number; score: number; published: number }[] = [];
   for (let i = 0; i < videos.length; i += 1) {
-    const score = rank(videoKeys[i], needle);
-    if (score >= 0) foundVideos.push({ i, score });
+    const score = rankTitle(videoKeys[i], needle, words);
+    if (score >= 0) foundVideos.push({ i, score: score === 3 ? 1 : 0, published: videos[i][2] ?? 0 });
   }
-  foundVideos.sort((a, b) => a.score - b.score || a.i - b.i);
+  foundVideos.sort((a, b) => a.score - b.score || b.published - a.published || a.i - b.i);
 
   return {
     chapters: [...own, ...global].slice(0, CHAPTER_LIMIT),
-    videos: foundVideos.slice(0, VIDEO_LIMIT).map(({ i }) => ({ videoId: videos[i][0], title: videos[i][1] })),
+    videos: foundVideos
+      .slice(0, VIDEO_LIMIT)
+      .map(({ i }) => ({ videoId: videos[i][0], title: videos[i][1], publishedAt: videos[i][2] ?? null })),
   };
 }
 
