@@ -33,7 +33,7 @@ import {
 } from "./jwlibrary-note-editor-vault";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
-import { InlineHighlightNote, type NewNoteInput } from "./inline-highlight-note";
+import { InlineHighlightNote, selectionTitle, type NewNoteInput } from "./inline-highlight-note";
 
 interface SidebarHighlightedHtmlProps {
   /** Trusted markup, rendered as-is. */
@@ -556,6 +556,7 @@ export function SidebarHighlightedHtml({
               )}
               <InlineHighlightNote
                 note={null}
+                defaultTitle={selectionTitle(view.text)}
                 createInput={(): NewNoteInput => ({
                   blockType: 1,
                   blockIdentifier: Number(view.pid),

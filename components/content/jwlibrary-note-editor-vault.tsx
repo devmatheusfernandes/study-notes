@@ -14,6 +14,7 @@ import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { HighlightColorName } from "@/components/ui/highlight-swatch";
 import { queueCreateNote, queueSetHighlightColor, queueUpdateNote } from "@/lib/offline/jwlibrary-mutations";
 import { useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
+import { selectionTitle } from "./inline-highlight-note";
 import {
   listOwnPublications,
   listOwnJwlibraryTags,
@@ -49,7 +50,7 @@ export interface PrefilledJwlibraryLocation {
   tokenRange?: { start: number; end: number };
   /** Pre-selects a highlight color chip — set when the user tapped a color directly in the reader's selection popup instead of opening the editor first and choosing one there, or when attaching a note to a highlight that already has one (see existingUserMarkId). */
   initialColorIndex?: number | null;
-  /** The raw selected text, for a preview only (not persisted) — lets the user confirm what they're about to highlight before picking a color. */
+  /** The raw selected text — previewed above the editor (when tokenRange is set) and used as a new note's starting title. */
   selectedText?: string;
   /** Set when adding a note to a highlight that already exists (see JwlibraryHighlightNotePanel's "Adicionar nota") — the note links to this UserMark instead of creating a new one. The color dropdown still shows (seeded from initialColorIndex above) but edits that UserMark directly instead of deferring to note creation. */
   existingUserMarkId?: string;
@@ -92,6 +93,8 @@ export function JwlibraryNoteEditorVault({
   // span just selected (not a highlight yet) or an already-existing one.
   const showColorPicker = Boolean(prefilledLocation?.tokenRange) || Boolean(activeUserMarkId);
 
+  // A new note on a selection starts titled with the selected text.
+  const defaultTitle = isEdit ? "" : selectionTitle(prefilledLocation?.selectedText);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -118,7 +121,7 @@ export function JwlibraryNoteEditorVault({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setTitle(note?.title ?? "");
+      setTitle(note?.title ?? defaultTitle);
       setContent(note?.content ?? "");
       setCreatedId(note?.id ?? null);
       setCreatedUserMarkId(null);
@@ -318,6 +321,8 @@ export function JwlibraryNoteEditorVault({
   useEffect(() => {
     if (!open || !locationReady) return;
     if (!title.trim() && !content.trim()) return;
+    // The prefilled title alone doesn't create a note — opening and closing must leave nothing behind.
+    if (!createdId && title === defaultTitle && !content.replace(/<[^>]*>/g, "").trim()) return;
 
     pendingSaveTimerRef.current = setTimeout(() => {
       pendingSaveTimerRef.current = null;
@@ -331,7 +336,7 @@ export function JwlibraryNoteEditorVault({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- performSave closes over mode/publicationId/bibleRef/highlightColor via buildCreateInput, already listed below
-  }, [title, content, createdId, locationReady, open, mode, publicationId, bibleRef, highlightColor]);
+  }, [title, content, createdId, locationReady, open, mode, publicationId, bibleRef, highlightColor, defaultTitle]);
 
   // Closing the Vault (X button, backdrop tap, swipe-down, Escape — all
   // funnel through Vault's own onOpenChange) used to just let the effect's

@@ -125,6 +125,7 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
       label,
       existingUserMarkId: highlightMark.id,
       initialColorIndex: highlightMark.colorIndex,
+      selectedText: highlightMark.text,
     });
     setHighlightMark(null);
   }, [highlightMark, location, label]);

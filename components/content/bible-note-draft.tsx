@@ -5,7 +5,7 @@ import { HighlightSwatch } from "@/components/ui/highlight-swatch";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { queueSetHighlightColor } from "@/lib/offline/jwlibrary-mutations";
 import { bibleLocation, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
-import { InlineHighlightNote, type NewNoteInput } from "./inline-highlight-note";
+import { InlineHighlightNote, selectionTitle, type NewNoteInput } from "./inline-highlight-note";
 import type { BiblePassageSpan } from "./bible-passage-text";
 
 /**
@@ -59,6 +59,7 @@ export function BibleNoteDraft({
       )}
       <InlineHighlightNote
         note={null}
+        defaultTitle={selectionTitle(text)}
         createInput={(): NewNoteInput => ({
           blockType: 2,
           blockIdentifier: span.verse,

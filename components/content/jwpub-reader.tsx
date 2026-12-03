@@ -785,6 +785,7 @@ export function JwpubReader({
       label: `${publication.title} — ${activeChapter?.title ?? ""}`,
       existingUserMarkId: highlightMark.id,
       initialColorIndex: highlightMark.colorIndex,
+      selectedText: highlightMark.text,
     });
     setHighlightMark(null);
   }, [highlightMark, publication, activeChapter]);

@@ -8,6 +8,11 @@ import type { CreateJwlibraryNoteInput } from "@/app/(app)/jwlibrary-actions";
 
 const SAVE_DEBOUNCE_MS = 600;
 
+/** The selected text, as a note title: one line, whitespace collapsed. */
+export function selectionTitle(text: string | null | undefined): string {
+  return (text ?? "").replace(/\s+/g, " ").trim();
+}
+
 export type NewNoteInput = Omit<CreateJwlibraryNoteInput, "title" | "content" | "id" | "userMarkId">;
 
 interface InlineHighlightNoteProps {
@@ -17,6 +22,8 @@ interface InlineHighlightNoteProps {
   createInput?: () => NewNoteInput;
   /** After every save (already applied to the outbox), with the highlight it created alongside, if any. */
   onSaved: (note: { id: string; title: string; content: string }, created?: { userMarkId?: string }) => void;
+  /** Starting title for a new note — the selected text. Left untouched with no text written, it creates nothing. */
+  defaultTitle?: string;
 }
 
 /**
@@ -25,8 +32,8 @@ interface InlineHighlightNoteProps {
  * the one being read. Autosaves like JwlibraryNoteEditorVault and flushes
  * whatever is pending when it goes away.
  */
-export function InlineHighlightNote({ note, createInput, onSaved }: InlineHighlightNoteProps) {
-  const [title, setTitle] = useState(note?.title ?? "");
+export function InlineHighlightNote({ note, createInput, onSaved, defaultTitle = "" }: InlineHighlightNoteProps) {
+  const [title, setTitle] = useState(note?.title ?? defaultTitle);
   const [content, setContent] = useState(note?.content ?? "");
 
   const idRef = useRef(note?.id ?? null);
@@ -45,7 +52,9 @@ export function InlineHighlightNote({ note, createInput, onSaved }: InlineHighli
         onSaved({ id: idRef.current, ...next });
         return;
       }
-      if (!createInput || (!next.title.trim() && !next.content.replace(/<[^>]*>/g, "").trim())) return;
+      const hasText = next.content.replace(/<[^>]*>/g, "").trim() !== "";
+      // The prefilled title alone isn't a note — only an edited title or some text is.
+      if (!createInput || (!hasText && (!next.title.trim() || next.title === defaultTitle))) return;
       const { noteId, userMarkId } = queueCreateNote({ ...createInput(), ...next });
       idRef.current = noteId;
       savedRef.current = next;
