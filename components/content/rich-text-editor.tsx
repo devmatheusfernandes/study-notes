@@ -390,15 +390,24 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
   // Strong's dictionary: a number ("G26"), a spelling ("agape") or "strong amor".
   const [strongHits, setStrongHits] = useState<{ query: string; hits: StrongEntry[] }>({ query: "", hits: [] });
   const strongRequestRef = useRef(0);
+  // Drives the menu's "buscando…" row, like wolPending above.
+  const [strongPending, setStrongPending] = useState(false);
   useEffect(() => {
     const requestId = ++strongRequestRef.current;
-    if (!parseStrongQuery(wolQuery)) return;
+    const searching = !!parseStrongQuery(wolQuery);
+    queueMicrotask(() => {
+      if (strongRequestRef.current === requestId) setStrongPending(searching);
+    });
+    if (!searching) return;
     const timer = setTimeout(() => {
       void searchStrong(wolQuery)
         .then((result) => {
           if (strongRequestRef.current === requestId) setStrongHits({ query: wolQuery, hits: result.hits });
         })
-        .catch(() => {}); // offline: the rows just don't appear
+        .catch(() => {}) // offline: the rows just don't appear
+        .finally(() => {
+          if (strongRequestRef.current === requestId) setStrongPending(false);
+        });
     }, STRONG_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [wolQuery]);
@@ -406,15 +415,24 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
   // The Bible glossary: "gloss alma".
   const [glossaryHits, setGlossaryHits] = useState<{ query: string; hits: GlossaryHit[] }>({ query: "", hits: [] });
   const glossaryRequestRef = useRef(0);
+  // Drives the menu's "buscando…" row, like wolPending above.
+  const [glossaryPending, setGlossaryPending] = useState(false);
   useEffect(() => {
     const requestId = ++glossaryRequestRef.current;
-    if (!parseGlossaryQuery(wolQuery)) return;
+    const searching = !!parseGlossaryQuery(wolQuery);
+    queueMicrotask(() => {
+      if (glossaryRequestRef.current === requestId) setGlossaryPending(searching);
+    });
+    if (!searching) return;
     const timer = setTimeout(() => {
       void searchGlossary(wolQuery)
         .then((result) => {
           if (glossaryRequestRef.current === requestId) setGlossaryHits({ query: wolQuery, hits: result.hits });
         })
-        .catch(() => {}); // offline: the rows just don't appear
+        .catch(() => {}) // offline: the rows just don't appear
+        .finally(() => {
+          if (glossaryRequestRef.current === requestId) setGlossaryPending(false);
+        });
     }, STRONG_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [wolQuery]);
@@ -990,7 +1008,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           items={items}
           activeIndex={activeIndex}
           rect={suggestion.rect}
-          isSearching={isSearching || wolPending}
+          isSearching={isSearching || wolPending || strongPending || glossaryPending}
           onSelect={applyItem}
           onHover={setActiveIndex}
         />
