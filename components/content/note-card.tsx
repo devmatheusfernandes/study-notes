@@ -19,9 +19,11 @@ import {
   Tags,
   Users,
   FileDown,
+  Download,
   Share,
 } from "lucide-react";
-import { sendNoteAsPdf, sendNoteAsText } from "@/lib/note-send";
+import { downloadNoteAsPdf, sendNoteAsPdf, sendNoteAsText } from "@/lib/note-send";
+import { useIsMobile } from "@/hooks/ui/use-device";
 import type { LucideIcon } from "lucide-react";
 import { useIngestProgress } from "@/lib/store/ingest-progress-store";
 import { cn } from "@/lib/utils";
@@ -290,6 +292,8 @@ export function NoteCard({
     </span>
   );
 
+  // Desktop also gets a plain download — its share sheet is for sending, not keeping a copy.
+  const isMobile = useIsMobile();
   // Text notes only, and not while hidden by a lock (nothing to send) or in the trash.
   const canSend = type === "nota" && !masked && !permanentDelete && !isOptimistic;
 
@@ -352,6 +356,12 @@ export function NoteCard({
         )}
         {canSend && (
           <>
+            {!isMobile && (
+              <DropdownMenuItem onSelect={() => void downloadNoteAsPdf(title, body ?? "")}>
+                <Download className="size-4" />
+                Baixar PDF
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => void sendNoteAsPdf(title, body ?? "")}>
               <FileDown className="size-4" />
               Enviar como PDF
