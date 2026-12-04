@@ -26,6 +26,7 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import type { DrawingRow } from "@/app/(app)/drawing-actions";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { getFileUrl } from "@/app/(app)/files-actions";
+import { notesListHref } from "@/lib/store/folder-view-store";
 import { useNotesStore, type Note } from "@/lib/store/notes-store";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
 import type { NoteRow } from "@/app/(app)/notes-actions";
@@ -234,7 +235,7 @@ export function PdfReader({ noteId, initialNote, initialDrawing }: PdfReaderProp
             variant="ghost"
             size="sm"
             leftIcon={<ArrowLeft />}
-            onClick={() => router.push("/notes")}
+            onClick={() => router.push(notesListHref(storeNote?.folderId))}
             className="max-sm:px-2"
           >
             <span className="hidden sm:inline">Voltar</span>

@@ -19,6 +19,7 @@ import { DrawingCanvas } from "@/components/content/drawing-canvas";
 import { DrawingToolbar } from "@/components/content/drawing-toolbar";
 import { AudioRecordControl } from "@/components/content/audio-record-control";
 import { NoteAudioPlayer, NoteTranscriptPanel } from "@/components/content/note-audio-player";
+import { notesListHref } from "@/lib/store/folder-view-store";
 import { useNotesStore } from "@/lib/store/notes-store";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
@@ -686,8 +687,9 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   /** Leaving mid-recording would drop the take on the floor — close it out first, then navigate. */
   async function leaveNote() {
     if (isRecordingNow) await stopRecording();
-    if (onBack) onBack();
-    else router.push("/notes");
+    if (onBack) return onBack();
+    const current = createdId ? notes.find((n) => n.id === createdId) : undefined;
+    router.push(notesListHref(current ? current.folderId : ownFolderId));
   }
 
   // Reloading or closing the tab can't be awaited, so all this can do is ask.

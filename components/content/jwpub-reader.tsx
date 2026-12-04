@@ -17,6 +17,7 @@ import {
 import { getBibleVerses, getBibleVersesBatch, type BibleVerseRow } from "@/app/(app)/bible-actions";
 import { getFileUrl } from "@/app/(app)/files-actions";
 import { type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
+import { notesListHref } from "@/lib/store/folder-view-store";
 import { useNotesStore } from "@/lib/store/notes-store";
 import { loadAnswers, loadChapter, loadChapterHighlights, loadExtracts, loadFootnote } from "@/lib/offline/jwpub-data";
 import { queueCreateHighlight, queueDeleteHighlight } from "@/lib/offline/jwlibrary-mutations";
@@ -869,7 +870,7 @@ export function JwpubReader({
             variant="ghost"
             size="sm"
             leftIcon={<ArrowLeft />}
-            onClick={() => router.push("/notes")}
+            onClick={() => router.push(notesListHref(note?.folderId))}
             className="max-sm:px-2"
           >
             <span className="hidden sm:inline">Voltar</span>

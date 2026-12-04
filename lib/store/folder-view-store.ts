@@ -29,3 +29,13 @@ export const useFolderViewStore = create<FolderViewStore>((set) => ({
 export function useNewNoteFolderId() {
   return useFolderViewStore((s) => s.sharedFolderId ?? s.activeFolderId);
 }
+
+/**
+ * Where a note's back button goes: the folder the note lives in, so leaving a
+ * note opened three folders deep lands back in that folder, not at the root.
+ * The folder can't be taken from this store alone — it isn't persisted, so a
+ * note opened by reload, link or history would always have fallen back to the root.
+ */
+export function notesListHref(folderId?: string | null) {
+  return folderId ? `/notes?folder=${encodeURIComponent(folderId)}` : "/notes";
+}
