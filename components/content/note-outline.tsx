@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
@@ -214,6 +214,33 @@ function visibleRows(rows: OutlineRow[], folded: Set<string>) {
   return { shown, shownAs };
 }
 
+/** Gap between rows in a cascade, and the most a cascade may take before its last row starts. */
+const CASCADE_STEP = 0.028;
+const CASCADE_MAX = 0.32;
+
+const ROW_VARIANTS: Variants = {
+  hidden: { height: 0, opacity: 0, x: -12, filter: "blur(4px)" },
+  shown: (delay: number) => ({
+    height: "auto",
+    opacity: 1,
+    x: 0,
+    filter: "blur(0px)",
+    transition: {
+      height: { type: "spring", stiffness: 520, damping: 42, delay },
+      x: { type: "spring", stiffness: 420, damping: 28, delay },
+      opacity: { duration: 0.22, delay },
+      filter: { duration: 0.26, delay },
+    },
+  }),
+  gone: {
+    height: 0,
+    opacity: 0,
+    x: -8,
+    filter: "blur(3px)",
+    transition: { height: { duration: 0.2, ease: [0.4, 0, 0.2, 1] }, default: { duration: 0.14, ease: "easeIn" } },
+  },
+};
+
 /**
  * The note's headings as a clickable list — Google Docs' document outline.
  * Built from the text itself, so there is nothing to save. A column in the empty
@@ -241,17 +268,42 @@ export function NoteOutline({
   // Reading inside a folded part: the heading it is folded under stays marked.
   const activeShown = active === null ? null : (shownAs.get(active) ?? active);
 
-  // Rows animate only while a fold is opening/closing: a row's key holds its
-  // text, so typing in a heading would otherwise slide its row out and back in.
-  const [foldAnimating, setFoldAnimating] = useState(false);
+  // Rows animate only right after the list opens (the whole list cascades in)
+  // or a fold flips (its sub-headings cascade): a row's key holds its text, so
+  // typing in a heading would otherwise slide its row out and back in.
+  const [cascade, setCascade] = useState<{ kind: "open" } | { kind: "fold"; key: string } | null>(
+    open ? { kind: "open" } : null
+  );
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCascade({ kind: "open" });
+  }
   useEffect(() => {
-    if (!foldAnimating) return;
-    const timer = setTimeout(() => setFoldAnimating(false), 300);
+    if (!cascade) return;
+    const timer = setTimeout(() => setCascade(null), 900);
     return () => clearTimeout(timer);
-  }, [foldAnimating, folded]);
+  }, [cascade, folded]);
+
+  // How far into the cascade each row starts.
+  const delays = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!cascade) return map;
+    if (cascade.kind === "open") {
+      shown.forEach((row, i) => map.set(row.key, Math.min(i * CASCADE_STEP, CASCADE_MAX)));
+      return map;
+    }
+    const at = shown.findIndex((row) => row.key === cascade.key);
+    if (at === -1) return map;
+    const level = shown[at].item.level;
+    for (let i = at + 1; i < shown.length && shown[i].item.level > level; i++) {
+      map.set(shown[i].key, Math.min((i - at - 1) * CASCADE_STEP, CASCADE_MAX));
+    }
+    return map;
+  }, [cascade, shown]);
 
   function toggleFold(key: string) {
-    setFoldAnimating(true);
+    setCascade({ kind: "fold", key });
     setFolded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -293,10 +345,11 @@ export function NoteOutline({
             return (
               <motion.div
                 key={key}
-                initial={foldAnimating ? { height: 0, opacity: 0 } : false}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={foldAnimating ? { height: 0, opacity: 0 } : undefined}
-                transition={{ duration: 0.18, ease: "easeOut" }}
+                variants={ROW_VARIANTS}
+                custom={delays.get(key) ?? 0}
+                initial={cascade ? "hidden" : false}
+                animate="shown"
+                exit={cascade ? "gone" : undefined}
                 className="flex items-start overflow-hidden"
                 style={{ paddingLeft: `${(item.level - topLevel) * 12}px` }}
               >
@@ -309,9 +362,14 @@ export function NoteOutline({
                     aria-expanded={!isFolded}
                     className="mt-0.5 size-6 shrink-0 rounded-full text-muted-foreground"
                   >
-                    <ChevronRight
-                      className={cn("size-3.5 transition-transform duration-200", !isFolded && "rotate-90")}
-                    />
+                    <motion.span
+                      initial={false}
+                      animate={{ rotate: isFolded ? 0 : 90, scale: isFolded ? 0.92 : 1 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 22 }}
+                      className="flex"
+                    >
+                      <ChevronRight className="size-3.5" />
+                    </motion.span>
                   </Button>
                 ) : (
                   anyChildren && <span aria-hidden className="size-6 shrink-0" />
@@ -353,10 +411,14 @@ export function NoteOutline({
       {open && (
         <motion.aside
           ref={setAside}
-          initial={{ opacity: 0, x: -16 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -16 }}
-          transition={{ duration: 0.22, ease: "easeOut" }}
+          initial={{ opacity: 0, x: -24, filter: "blur(6px)" }}
+          animate={{
+            opacity: 1,
+            x: 0,
+            filter: "blur(0px)",
+            transition: { x: { type: "spring", stiffness: 380, damping: 32 }, default: { duration: 0.25 } },
+          }}
+          exit={{ opacity: 0, x: -16, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeIn" } }}
           className="absolute bottom-0 right-full top-0 w-56"
           style={{ marginRight: gap }}
         >
