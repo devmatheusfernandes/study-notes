@@ -76,8 +76,10 @@ export function JwpubExtractSurface({
 }: JwpubExtractSurfaceProps) {
   // While one of the excerpt's notes is open, the header takes over that excerpt's caption (article name over
   // the "nwt p. 1788" location) and its back button, so the body doesn't spend lines on either.
-  const [openNote, setOpenNote] = useState<{ extractId: number; back: () => void; title?: string } | null>(null);
-  const noteExtract = openNote ? extracts.find((e) => e.extractId === openNote.extractId) : undefined;
+  const [storedNote, setOpenNote] = useState<{ extractId: number; back: () => void; title?: string } | null>(null);
+  const noteExtract = storedNote ? extracts.find((e) => e.extractId === storedNote.extractId) : undefined;
+  // A note whose excerpt is gone (other excerpts were opened) is stale: no back button, no leftover title.
+  const openNote = noteExtract ? storedNote : null;
 
   const articleTitle = noteExtract ? (captionTitle(noteExtract.caption) ?? noteExtract.refTitle ?? "Trecho") : null;
   // A Bible passage opened from the excerpt takes the header ("1 João 4:16") with the article's name under it.

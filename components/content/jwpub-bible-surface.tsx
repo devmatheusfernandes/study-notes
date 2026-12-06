@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getBibleVerseRange,
   listBibleBooks,
@@ -344,6 +344,13 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     openExtract: onOpenExtract,
     closeExtract,
   } = useResearchGuideReference(researchGuideEntries);
+  // The open excerpt belongs to the passage it was opened from: its ids index that passage's Guia data, which
+  // is reloaded when another text is read. Left open it found nothing ("Trecho não encontrado").
+  const closeExtractRef = useRef(closeExtract);
+  closeExtractRef.current = closeExtract;
+  useEffect(() => {
+    closeExtractRef.current();
+  }, [displayVerses]);
   const { openSource, surfaceProps: sourceSurfaceProps } = useOpenPublicationSource();
   const openExtracts = (openExtractIds ?? [])
     .map((id) => researchGuideExtracts[id])
