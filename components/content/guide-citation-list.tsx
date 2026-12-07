@@ -173,7 +173,10 @@ export function GuideCitationList({
     const seen = new Set<string>();
     for (const item of items) {
       if (!showVerse) {
-        const identity = item.extract ? `x${item.extract.extractId}` : `p${item.pubRefId}:${item.publication}`;
+        // The same caption names the same place in the same article, even when the guide stored it as two excerpts.
+        const identity = item.extract
+          ? `x:${item.extract.caption ?? item.extract.extractId}|${item.publication}`
+          : `p:${item.pubRefId}|${item.publication}`;
         if (seen.has(identity)) continue;
         seen.add(identity);
       }
