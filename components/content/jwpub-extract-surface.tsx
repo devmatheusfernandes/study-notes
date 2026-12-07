@@ -81,19 +81,25 @@ export function JwpubExtractSurface({
   // A note whose excerpt is gone (other excerpts were opened) is stale: no back button, no leftover title.
   const openNote = noteExtract ? storedNote : null;
 
-  const articleTitle = noteExtract ? (captionTitle(noteExtract.caption) ?? noteExtract.refTitle ?? "Trecho") : null;
+  // One excerpt on its own (the usual case) gets the same header: its location over the article's name, so the
+  // body doesn't repeat them and the publication's long name doesn't take the space.
+  const focusExtract = noteExtract ?? (extracts.length === 1 ? extracts[0] : undefined);
+  const articleTitle = focusExtract ? (captionTitle(focusExtract.caption) ?? focusExtract.refTitle ?? "Trecho") : null;
   // A Bible passage opened from the excerpt takes the header ("1 João 4:16") with the article's name under it.
   const title =
     openNote?.title ??
     articleTitle ??
     (extracts.length > 1 ? `${extracts.length} trechos` : (extracts[0]?.refTitle ?? "Trecho"));
-  const subtitle = noteExtract ? (openNote?.title ? articleTitle : captionLocation(noteExtract.caption)) : null;
+  const location = focusExtract ? captionLocation(focusExtract.caption)?.toLowerCase() : null;
+  const subtitle = openNote?.title ? articleTitle : null;
+  const eyebrow = openNote?.title ? null : location;
 
   return (
     <JwpubSidePanel
       open={open}
       title={title}
       subtitle={subtitle}
+      eyebrow={eyebrow}
       onBack={openNote ? openNote.back : undefined}
       onClose={onClose}
       raiseKey={raiseKey}
@@ -110,7 +116,7 @@ export function JwpubExtractSurface({
               key={extract.extractId}
               className={index > 0 ? "border-t border-border/60 pt-6" : undefined}
             >
-              {openNote?.extractId === extract.extractId ? null : extract.caption ? (
+              {openNote?.extractId === extract.extractId || focusExtract?.extractId === extract.extractId ? null : extract.caption ? (
                 <div
                   className="mb-2 [&_.eloc]:block [&_.eloc]:font-mono [&_.eloc]:text-[10.5px] [&_.eloc]:uppercase [&_.eloc]:tracking-wide [&_.eloc]:text-muted-foreground [&_.etitle]:block [&_.etitle]:font-heading [&_.etitle]:text-[14px] [&_.etitle]:text-foreground"
                   dangerouslySetInnerHTML={{ __html: extract.caption }}
