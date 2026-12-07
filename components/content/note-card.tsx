@@ -534,7 +534,7 @@ export function NoteCard({
       draggable={Boolean(onDragStart)}
       onDragStart={onDragStart}
       className={cn(
-        "group relative flex flex-col gap-2.5 rounded-3xl border p-4 transition-all duration-700",
+        "group relative flex flex-col gap-2.5 rounded-xl border p-4 transition-all duration-700",
         pinned
           ? "border-transparent bg-primary/[0.12] ring-1 ring-primary/25"
           : "border-transparent bg-secondary hover:border-accent/40",
