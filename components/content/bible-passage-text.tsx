@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { drawParagraphHighlights, highlightFromClick } from "@/lib/jwlibrary/draw-highlights";
 import { getTokenRangeForSelection } from "@/lib/jwlibrary/paragraph-tokens";
@@ -27,6 +28,8 @@ interface BiblePassageTextProps {
   onPickSpan: (span: BiblePassageSpan, selectedText: string) => void;
   /** Set while something else covers the text — the squares can only be measured once it shows again. */
   hidden?: boolean;
+  /** Verses of this chapter to stand out — the passage a "contexto" view was opened from. */
+  focus?: { chapter: number; from: number; to: number } | null;
 }
 
 /** `selectionchange` fires continuously while the handles are still being dragged — wait for the selection to settle. */
@@ -66,6 +69,7 @@ export function BiblePassageText({
   onCreateHighlight,
   onPickSpan,
   hidden = false,
+  focus = null,
 }: BiblePassageTextProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const spansChapters = verses.length > 0 && verses[0].chapter !== verses[verses.length - 1].chapter;
@@ -157,7 +161,15 @@ export function BiblePassageText({
               <p
                 data-pid={verse.verse === null ? undefined : verseKey(verse.chapter, verse.verse)}
                 data-verse={verse.verse ?? undefined}
-                className="relative my-2"
+                className={cn(
+                  "relative my-2",
+                  focus &&
+                    verse.verse !== null &&
+                    verse.chapter === focus.chapter &&
+                    verse.verse >= focus.from &&
+                    verse.verse <= focus.to &&
+                    "-mx-2 rounded-xl bg-accent/15 px-2 py-1"
+                )}
               >
                 {/* parNum: the verse number is not a word, so highlight token indices skip it. */}
                 <span className="parNum mr-1.5 font-mono text-[11px] text-muted-foreground">{verse.verse}</span>

@@ -138,7 +138,9 @@ function VerseText({
   onPickSpan,
   headerAction,
   hideHeader,
+  focus,
 }: {
+  focus?: { chapter: number; from: number; to: number } | null;
   /** The panel header already shows the reference and its actions. */
   hideHeader?: boolean;
   /** Sits on the same row as the reference label, at its right edge. */
@@ -182,6 +184,7 @@ function VerseText({
         onOpenHighlight={onOpenHighlight}
         onCreateHighlight={onCreateHighlight}
         onPickSpan={onPickSpan}
+        focus={focus}
       />
     </div>
   );
@@ -301,37 +304,51 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   if (!visitedTabs.has(studyTab)) setVisitedTabs(new Set(visitedTabs).add(studyTab));
   const tabEnabled = (tab: BibleStudyTab) => open && viewBookOrder !== null && visitedTabs.has(tab);
 
-  // True once the whole chapter replaced the passage; reset whenever another text is read.
-  const [inContext, setInContext] = useState(false);
+  // Set while the whole chapter is shown in place of the passage: what was read before, to go back to.
+  const [context, setContext] = useState<{
+    previous: BibleVerseRow[];
+    focus: { chapter: number; from: number; to: number } | null;
+  } | null>(null);
   useEffect(() => {
-    queueMicrotask(() => setInContext(false));
+    queueMicrotask(() => setContext(null));
   }, [verses]);
 
   const openContext = useCallback(() => {
-    if (viewBookOrder === null || viewChapter === null) return;
-    const focus = tabSelectedVerse ?? scopeRange?.from ?? null;
+    if (viewBookOrder === null || viewChapter === null || !displayVerses) return;
+    const previous = displayVerses;
+    const real = previous.filter((v) => !v.isSuperscription && v.verse !== null);
+    const focus =
+      real.length > 0 && real[0].chapter === real[real.length - 1].chapter
+        ? { chapter: real[0].chapter, from: real[0].verse as number, to: real[real.length - 1].verse as number }
+        : null;
     setDisplayLoading(true);
     void getBibleChapterVerses(viewBookOrder, viewChapter).then((result) => {
       if (result.verses) {
         setDisplayVerses(result.verses);
-        setInContext(true);
+        setContext({ previous, focus });
         setDisplayError(null);
       } else {
         setDisplayError(result.error ?? "Não foi possível abrir o capítulo.");
       }
       setDisplayLoading(false);
-      if (focus !== null) {
+      if (focus) {
         setTimeout(() => {
           contentRef.current
-            ?.querySelector(`[data-verse="${focus}"]`)
+            ?.querySelector(`[data-verse="${focus.from}"]`)
             ?.scrollIntoView({ block: "center", behavior: "smooth" });
         }, 80);
       }
     });
-  }, [viewBookOrder, viewChapter, tabSelectedVerse, scopeRange, contentRef]);
+  }, [viewBookOrder, viewChapter, displayVerses, contentRef]);
+
+  const closeContext = useCallback(() => {
+    if (!context) return;
+    setDisplayVerses(context.previous);
+    setContext(null);
+  }, [context]);
 
   const navigateToVerse = useCallback((bookOrder: number, chapter: number, verse: number) => {
-    setInContext(false);
+    setContext(null);
     setOpenAppendixId(null);
     // Jumping to another verse (a cross reference) leaves the passage this was opened on.
     setScopeRange(null);
@@ -489,7 +506,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
       </div>
     ) : null;
 
-  const canShowContext = !inContext && (tabSelectedVerse !== null || scopeRange !== null);
+  const canShowContext = context !== null || tabSelectedVerse !== null || scopeRange !== null;
   const panelTitle = displayVerses && displayVerses.length > 0 ? reference(displayVerses) || "Referência bíblica" : "Referência bíblica";
   const panelActions =
     !floating && !draft && !shown && displayVerses && displayVerses.length > 0 ? (
@@ -600,6 +617,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               }}
               onPickSpan={startDraft}
               hideHeader={!floating}
+              focus={context?.focus}
             />
           )}
 
@@ -611,7 +629,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
               // From one verse of a passage back to the passage; from the passage out to the whole chapter.
-              onOpenContext={canShowContext ? openContext : undefined}
+              onOpenContext={canShowContext ? (context ? closeContext : openContext) : undefined}
+              contextOpen={context !== null}
               onClearVerse={() => {
                 if (tabSelectedVerse === null) setScopeRange(null);
                 setTabSelectedVerse(null);

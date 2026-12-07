@@ -58,6 +58,8 @@ interface BibleStudyTabsProps {
   onClearVerse: () => void;
   /** Reads the whole chapter around the verse in view; absent when the chapter is already on screen. */
   onOpenContext?: () => void;
+  /** The chapter is already shown, so the same button goes back to the verse. */
+  contextOpen?: boolean;
   /** Narrows the panel to one verse — the whole-chapter view's headings. */
   onSelectVerse: (verse: number) => void;
 
@@ -322,6 +324,7 @@ export function BibleStudyTabs({
   verseRange = null,
   onClearVerse,
   onOpenContext,
+  contextOpen = false,
   onSelectVerse,
   refs,
   refsLoading,
@@ -514,10 +517,10 @@ export function BibleStudyTabs({
           <button
             type="button"
             onClick={onOpenContext}
-            title="Ler o capítulo inteiro deste versículo"
+            title={contextOpen ? "Voltar ao versículo" : "Ler o capítulo inteiro deste versículo"}
             className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
           >
-            contexto
+            {contextOpen ? "versículo" : "contexto"}
           </button>
         )}
       </div>
