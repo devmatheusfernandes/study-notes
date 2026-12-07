@@ -63,6 +63,13 @@ export function peekStudyCache<T>(key: string): T | undefined {
   return memory.get(key)?.data as T | undefined;
 }
 
+/** Records data the caller already has (its own edits), so the next open paints it instead of an older server copy. */
+export function storeStudyData(key: string, data: unknown) {
+  const savedAt = Date.now();
+  remember(key, data, savedAt);
+  persist(key, data, savedAt);
+}
+
 export function clearStudyMemoryCache() {
   memory.clear();
   inflight.clear();
