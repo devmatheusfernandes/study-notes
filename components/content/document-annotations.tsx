@@ -143,7 +143,10 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
           setHighlightMark(null);
         }}
         raiseKey={raiseKey}
-        onEdit={() => setHighlightEditMode(true)}
+        onNoteSaved={(n) =>
+          setHighlights((prev) =>
+            prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+          )}
         onAddNote={handleAddNoteToHighlight}
         onColorChanged={(colorIndex) => {
           const id = highlightMark?.id;

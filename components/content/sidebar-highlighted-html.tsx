@@ -407,7 +407,11 @@ export function SidebarHighlightedHtml({
               highlightId={verseMark.colorIndex !== null ? verseMark.id : null}
               colorIndex={verseMark.colorIndex}
               highlightText={view.text}
-              onEdit={() => setEditingVerseNote(verseNote)}
+              onNoteSaved={(n) =>
+                patchVerseHighlight(verseMark.id, (h) =>
+                  h.note ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h
+                )
+              }
               onAddNote={() =>
                 setVerseNoteLocation({
                   blockType: 2,

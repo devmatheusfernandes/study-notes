@@ -740,7 +740,10 @@ export function BibleReader({
             highlightId={shown.colorIndex !== null ? shown.id : null}
             colorIndex={shown.colorIndex}
             highlightText={openHighlight?.text}
-            onEdit={() => setHighlightNote(shownNote)}
+            onNoteSaved={(n) =>
+              setHighlights((prev) =>
+                prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+              )}
             onAddNote={() =>
               setPendingNoteLocation({
                 blockType: 2,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import DOMPurify from "dompurify";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { HighlightSwatch } from "@/components/ui/highlight-swatch";
@@ -13,12 +13,15 @@ import {
   type JwlibraryTagView,
 } from "@/app/(app)/jwlibrary-actions";
 import { JwlibraryTagChip } from "./jwlibrary-tag-chip";
+import { InlineHighlightNote } from "./inline-highlight-note";
 import type { EditableJwlibraryNote } from "./jwlibrary-note-editor-vault";
 
 export interface JwlibraryHighlightDetailProps {
   note: EditableJwlibraryNote | null;
-  /** Promotes to the full editor vault. */
-  onEdit: () => void;
+  /** Unused for a note, which is edited in place; kept so existing callers still type-check. */
+  onEdit?: () => void;
+  /** After each autosave of the in-place editor, so the caller's copy of the note follows. */
+  onNoteSaved?: (note: { id: string; title: string; content: string }) => void;
   /** Called after the note (or the bare highlight) is deleted, so the caller can drop its highlight/marker. */
   onDeleted: () => void;
   /** The backing UserMark's id — when `note` is null and this is set, shows the note-less highlight controls (recolor / add note / delete). */
@@ -40,8 +43,8 @@ export interface JwlibraryHighlightDetailProps {
  * and delete. Without one: recolor / add a note / delete.
  */
 export function JwlibraryHighlightDetail({
-  note,
-  onEdit,
+  note: noteProp,
+  onNoteSaved,
   onDeleted,
   highlightId = null,
   colorIndex,
@@ -50,6 +53,10 @@ export function JwlibraryHighlightDetail({
   onColorChanged,
 }: JwlibraryHighlightDetailProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  // The note is edited right here; what was saved shows at once, before the caller's own copy catches up.
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState<{ title: string; content: string } | null>(null);
+  const note = noteProp && saved ? { ...noteProp, ...saved } : noteProp;
   const [tags, setTags] = useState<JwlibraryTagView[]>([]);
 
   const noteId = note?.id ?? null;
@@ -105,41 +112,53 @@ export function JwlibraryHighlightDetail({
           <div className="flex items-center gap-1.5 self-end">
             <button
               type="button"
-              onClick={onEdit}
-              aria-label="Editar nota"
-              className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              onClick={() => setEditing((v) => !v)}
+              aria-label={editing ? "Concluir edição" : "Editar nota"}
+              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
             >
-              <Pencil className="size-3.5" />
-              Editar
+              {editing ? <Check className="size-3.5" /> : <Pencil className="size-3.5" />}
+              {editing ? "Concluir" : "Editar"}
             </button>
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
               aria-label="Excluir nota"
-              className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-destructive transition-colors hover:bg-destructive/10"
+              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-destructive transition-colors hover:bg-destructive/10"
             >
               <Trash2 className="size-3.5" />
               Excluir
             </button>
           </div>
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <JwlibraryTagChip key={tag.id} tag={tag} active />
-              ))}
-            </div>
-          )}
-          {note.title && <span className="font-heading text-[15px]">{note.title}</span>}
-          {note.content && (
-            <div
-              className="text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2"
-              // note.content is either plain text (imported) or Tiptap HTML
-              // (created here) — sanitized the same way any other untrusted
-              // HTML in this app is before rendering.
-              dangerouslySetInnerHTML={{
-                __html: DOMPurify.sanitize(note.content, { USE_PROFILES: { html: true } }),
+          {editing ? (
+            <InlineHighlightNote
+              note={note}
+              onSaved={(next) => {
+                setSaved({ title: next.title, content: next.content });
+                onNoteSaved?.(next);
               }}
             />
+          ) : (
+            <>
+            {tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <JwlibraryTagChip key={tag.id} tag={tag} active />
+                ))}
+              </div>
+            )}
+            {note.title && <span className="font-heading text-[15px]">{note.title}</span>}
+            {note.content && (
+              <div
+                className="text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2"
+                // note.content is either plain text (imported) or Tiptap HTML
+                // (created here) — sanitized the same way any other untrusted
+                // HTML in this app is before rendering.
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(note.content, { USE_PROFILES: { html: true } }),
+                }}
+              />
+            )}
+            </>
           )}
         </div>
       ) : highlightId ? (

@@ -549,7 +549,9 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               highlightId={shown.colorIndex !== null ? shown.id : null}
               colorIndex={shown.colorIndex}
               highlightText={openHighlight?.text}
-              onEdit={() => setEditingNote(shownNote)}
+              onNoteSaved={(n) =>
+                patch(shown.id, (h) => (h.note ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+              }
               onAddNote={() => {
                 if (viewBookOrder === null) return;
                 setPendingNoteLocation({

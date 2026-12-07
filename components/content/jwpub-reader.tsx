@@ -1169,7 +1169,10 @@ export function JwpubReader({
           setHighlightMark(null);
         }}
         raiseKey={raised.highlight}
-        onEdit={() => setHighlightEditMode(true)}
+        onNoteSaved={(n) =>
+          setHighlights((prev) =>
+            prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+          )}
         onAddNote={handleAddNoteToHighlight}
         onColorChanged={(colorIndex) => {
           // Local patch, no refetch — instant, matching the optimistic
