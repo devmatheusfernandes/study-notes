@@ -226,21 +226,21 @@ function VideoRow({ video, chapter, expanded, onToggle }: VideoRowProps) {
         onClick={onToggle}
         aria-expanded={expanded}
         className={cn(
-          "flex items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors",
-          expanded ? "bg-surface-elevated" : "bg-secondary hover:bg-surface-elevated"
+          "group flex items-center gap-3 rounded-[4px] p-1.5 text-left ring-1 ring-transparent transition-all",
+          expanded ? "bg-surface-elevated ring-border" : "bg-secondary hover:bg-foreground/[0.09] hover:ring-border active:bg-foreground/[0.12]"
         )}
       >
-        <span className="relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-[3px] bg-black/50">
+        <span className="relative size-16 shrink-0 overflow-hidden rounded-[3px] bg-black/50">
           {video.coverImage && (
             // eslint-disable-next-line @next/next/no-img-element -- JW.org CDN host, not a local asset Next can optimize
-            <img src={video.coverImage} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <img src={video.coverImage} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105" />
           )}
-          <span className="absolute inset-0 flex items-center justify-center">
-            <Play className="size-3.5 text-white/90 drop-shadow" />
+          <span className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors group-hover:bg-black/35">
+            <Play className="size-4 text-white/90 drop-shadow transition-transform group-hover:scale-125" />
           </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="line-clamp-2 text-[12.5px] leading-snug text-foreground/90">{video.title}</span>
+          <span className="line-clamp-2 text-[12.5px] leading-snug text-foreground/90 transition-colors group-hover:text-accent">{video.title}</span>
           <span className="font-mono text-[10px] tracking-[0.04em] text-muted-foreground">
             {formatVideoVerses(chapter, video.verses)}
             {video.durationFormatted ? ` · ${video.durationFormatted}` : ""}

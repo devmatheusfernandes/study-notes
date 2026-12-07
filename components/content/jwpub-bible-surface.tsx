@@ -34,8 +34,6 @@ import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { Button } from "@/components/ui/button";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 import {
   JwlibraryNoteEditorVault,
   type EditableJwlibraryNote,
@@ -85,7 +83,7 @@ function SurfaceShell({
 }) {
   if (floatingId) {
     return (
-      <FloatingWindow id={floatingId} title={title} onClose={onClose} overlays={overlays} toolbar={toolbar}>
+      <FloatingWindow id={floatingId} title={title} onClose={onClose} overlays={overlays} toolbar={toolbar} headerActions={headerActions}>
         {children}
       </FloatingWindow>
     );
@@ -215,13 +213,6 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   // A passage of several verses scopes the tabs to those verses, not the whole chapter.
   const [scopeRange, setScopeRange] = useState<VerseRange | null>(verseRangeOf(verses));
   const [studyTab, setStudyTab] = useState<BibleStudyTab>("notas");
-  // A floating window shows ONE of: the passage or its study notes.
-  const [windowTab, setWindowTab] = useState<"texto" | "notas" | "guia">("texto");
-  const selectWindowTab = (next: "texto" | "notas" | "guia") => {
-    setWindowTab(next);
-    // Study data loads per tab (see visitedTabs below), so the shared tab follows the window's.
-    if (next !== "texto") setStudyTab(next);
-  };
   // The highlight tapped in the text, shown in place of everything else until "back".
   const [openHighlight, setOpenHighlight] = useState<{ id: string; text?: string } | null>(null);
   const {
@@ -483,40 +474,10 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     </>
   );
 
-  const windowTabPill = (value: string) =>
-    cn(
-      "rounded-full",
-      windowTab === value ? "data-active:bg-primary/[0.18] data-active:text-accent" : "bg-secondary text-muted-foreground"
-    );
-  const windowToolbar =
-    floating && !covered ? (
-      <div>
-        <Tabs value={windowTab} onValueChange={(value) => selectWindowTab(value as "texto" | "notas" | "guia")}>
-          <TabsList className="w-full justify-start gap-1.5 bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:px-3">
-            <TabsTrigger value="texto" className={windowTabPill("texto")}>
-              Texto
-            </TabsTrigger>
-            <TabsTrigger value="notas" className={windowTabPill("notas")}>
-              Notas
-              {studyNotes.length + footnotes.length > 0 && (
-                <span className="ml-1 font-mono text-[10px] text-accent">{studyNotes.length + footnotes.length}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="guia" className={windowTabPill("guia")}>
-              Guia
-              {refs.length + researchGuideEntries.length > 0 && (
-                <span className="ml-1 font-mono text-[10px] text-accent">{refs.length + researchGuideEntries.length}</span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-    ) : null;
-
   const canShowContext = context !== null || tabSelectedVerse !== null || scopeRange !== null;
   const panelTitle = displayVerses && displayVerses.length > 0 ? reference(displayVerses) || "Referência bíblica" : "Referência bíblica";
   const panelActions =
-    !floating && !draft && !shown && displayVerses && displayVerses.length > 0 ? (
+    !draft && !shown && displayVerses && displayVerses.length > 0 ? (
       <div className="flex shrink-0 items-center gap-0.5">
         {canShowContext && (
           <button
@@ -529,7 +490,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
           </button>
         )}
         <RsvpButton size="sm" title={reference(displayVerses)} html={versesToHtml(displayVerses)} />
-        {canOpenWindow && (
+        {!floating && canOpenWindow && (
           <button
             type="button"
             onClick={() => useFloatingWindowsStore.getState().openBibleWindow({ verses: displayVerses })}
@@ -559,7 +520,6 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
         onClose={onClose}
         raiseKey={raiseKey}
         overlays={nested}
-        toolbar={windowToolbar}
       >
         {draft && viewBookOrder !== null && (
           <div className="flex flex-col gap-3">
@@ -621,7 +581,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
         )}
         {/* Stays mounted under the detail, so going back finds it as it was. */}
         <div ref={contentRef} className={covered ? "hidden" : "flex flex-col gap-4"}>
-          {(!floating || windowTab === "texto") && (
+          {(
             <VerseText
               verses={displayVerses}
               isLoading={displayLoading}
@@ -633,20 +593,19 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
                 if (viewBookOrder !== null) createHighlights(viewBookOrder, spans, colorIndex);
               }}
               onPickSpan={startDraft}
-              hideHeader={!floating}
+              hideHeader
               focus={context?.focus}
             />
           )}
 
-          {viewBookOrder !== null && viewChapter !== null && (!floating || windowTab !== "texto") && (
+          {viewBookOrder !== null && viewChapter !== null && (
             <BibleStudyTabs
-              hideTabBar={!!floating}
               bookName={viewBookName}
               chapter={viewChapter}
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
               // From one verse of a passage back to the passage; from the passage out to the whole chapter.
-              hideScopeRow={!floating}
+              hideScopeRow
               onClearVerse={() => {
                 if (tabSelectedVerse === null) setScopeRange(null);
                 setTabSelectedVerse(null);

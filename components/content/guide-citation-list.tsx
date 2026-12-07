@@ -22,11 +22,22 @@ function captionPart(caption: string | null, cls: "etitle" | "eloc"): string | n
   return text ? text : null;
 }
 
-/** "A Sentinela," + "15/2/2009, p. 14" are sibling <p>s in one <div> in the source — read them together. */
+const clean = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * "A Sentinela," (`.su`) and each of its issues ("1/3/2012, p. 19", `.sk`) are sibling <p>s in one <div> in the
+ * source — so a link's publication is the heading before it plus ITS OWN issue, never the whole div (which
+ * would run every issue of that heading together).
+ */
 function publicationLabel(anchor: Element): string {
-  const wrap = anchor.closest("div");
-  const scope = wrap?.querySelector(":scope > .su, :scope > .sk") ? wrap : (anchor.closest("p") ?? anchor);
-  return (scope?.textContent ?? "").replace(/\s+/g, " ").trim().replace(/[,;:\s]+$/, "");
+  const own = anchor.closest("p");
+  let text = clean(own?.textContent ?? anchor.textContent);
+  if (own?.classList.contains("sk")) {
+    let heading = own.previousElementSibling;
+    while (heading && !heading.classList.contains("su")) heading = heading.previousElementSibling;
+    if (heading) text = `${clean(heading.textContent)} ${text}`;
+  }
+  return text.replace(/[,;:\s]+$/, "");
 }
 
 /** One row per cited article, read out of the guide's own HTML: each link names one or more excerpts. */
@@ -118,7 +129,7 @@ function CitationRow({
       ref={ref}
       type="button"
       onClick={() => (item.extract ? onOpenExtract([item.extract.extractId]) : onOpenPublicationRef(item.pubRefId as number))}
-      className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-secondary"
+      className="group flex w-full items-center gap-3 rounded-[4px] p-1.5 text-left ring-1 ring-transparent transition-all hover:bg-foreground/[0.07] hover:ring-border active:bg-foreground/[0.11]"
     >
       <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-secondary text-muted-foreground">
         {thumb ? (
@@ -129,7 +140,7 @@ function CitationRow({
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="line-clamp-2 text-[13.5px] leading-snug text-accent">{item.title}</span>
+        <span className="line-clamp-2 text-[13.5px] leading-snug text-accent group-hover:underline">{item.title}</span>
         {subtitle && <span className="line-clamp-1 text-[12px] text-muted-foreground">{subtitle}</span>}
       </span>
     </button>

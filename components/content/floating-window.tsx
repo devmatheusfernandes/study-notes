@@ -29,6 +29,8 @@ interface FloatingWindowProps {
   onClose: () => void;
   /** Replaces the title inside the title bar (tabs), next to the close button. */
   toolbar?: React.ReactNode;
+  /** Sits left of the close button, like a side panel's header actions. */
+  headerActions?: React.ReactNode;
   /** The scrolling body. */
   children: React.ReactNode;
   /** Panels that cover the body (see EmbeddedPanelProvider) — kept outside the scroller so they don't scroll with it. */
@@ -43,7 +45,7 @@ interface FloatingWindowProps {
  * Pointer events with capture (not mouse events) so a stylus or finger drags it
  * too; the title bar and the handles opt out of touch scrolling for the same reason.
  */
-export function FloatingWindow({ id, title, onClose, toolbar, children, overlays }: FloatingWindowProps) {
+export function FloatingWindow({ id, title, onClose, toolbar, headerActions, children, overlays }: FloatingWindowProps) {
   const win = useFloatingWindowsStore((s) => s.windows.find((w) => w.id === id));
   const focus = useFloatingWindowsStore((s) => s.focus);
   const setRect = useFloatingWindowsStore((s) => s.setRect);
@@ -142,7 +144,7 @@ export function FloatingWindow({ id, title, onClose, toolbar, children, overlays
             ? { height: "auto", minHeight: MIN_WINDOW_HEIGHT + 40, maxHeight: Math.max(MIN_WINDOW_HEIGHT, window.innerHeight - win.y - 16) }
             : { height: win.h }),
         }}
-        className="fixed flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-[0_12px_36px_var(--shadow-strong)]"
+        className="fixed flex flex-col overflow-hidden rounded-[6px] border border-border bg-background shadow-[0_12px_36px_var(--shadow-strong)]"
       >
         <header
           onPointerDown={begin("move")}
@@ -152,6 +154,7 @@ export function FloatingWindow({ id, title, onClose, toolbar, children, overlays
           className="flex shrink-0 cursor-grab touch-none select-none items-center gap-2 border-b border-border bg-sidebar px-3 py-1.5 active:cursor-grabbing"
         >
           {toolbar ? <div className="mr-auto min-w-0">{toolbar}</div> : <span className="mr-auto truncate font-heading text-[15px]">{title}</span>}
+          {headerActions}
           <button
             type="button"
             onClick={onClose}

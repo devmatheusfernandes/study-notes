@@ -288,7 +288,7 @@ export function InlineVideoCard({
   };
 
   return (
-    <div className="my-2.5 flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm transition-all hover:border-border">
+    <div className="my-2.5 flex w-full max-w-lg flex-col overflow-hidden rounded-[4px] border border-border/80 bg-card shadow-sm transition-all hover:border-border">
       {/* Header Info Bar — a deliberate two-row layout (title on top, time badge
           + convert action below) instead of one row that wraps unpredictably;
           that used to leave a lopsided gap once the button dropped to its own
