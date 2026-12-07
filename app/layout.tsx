@@ -45,11 +45,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Must match --background in app/globals.css. ThemeProvider overwrites
+  // Must match --sidebar in app/globals.css. ThemeProvider overwrites
   // both once an explicit Claro/Escuro choice disagrees with the OS.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8f2e9" },
-    { media: "(prefers-color-scheme: dark)", color: "#121110" },
+    { media: "(prefers-color-scheme: light)", color: "#f1e9dd" },
+    { media: "(prefers-color-scheme: dark)", color: "#161413" },
   ],
   // Without this, Android/Chrome leaves the layout viewport (and every dvh/vh
   // calc) untouched when the on-screen keyboard opens and instead just shrinks

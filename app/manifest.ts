@@ -13,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     // (phone) and landscape (tablet, foldables, desktop-as-PWA) — locking
     // it would actively hurt those cases, so "any" (the default) is a
     // deliberate choice, not an omission.
-    background_color: "#121110",
-    theme_color: "#121110",
+    background_color: "#161413",
+    theme_color: "#161413",
     lang: "pt-BR",
     categories: ["productivity", "education"],
     shortcuts: [

@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
 
-/** Must match --background for each palette in app/globals.css. */
-const THEME_COLORS = { light: "#f8f2e9", dark: "#121110" } as const;
+/** Must match --sidebar for each palette in app/globals.css. */
+const THEME_COLORS = { light: "#f1e9dd", dark: "#161413" } as const;
 
 /**
  * The root layout's viewport emits one `theme-color` meta per
