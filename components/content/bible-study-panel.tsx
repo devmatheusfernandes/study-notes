@@ -24,6 +24,7 @@ import type {
   CrossReference,
   CrossReferenceSource,
 } from "@/app/(app)/bible-actions";
+import { GuideCitationList, parseGuideCitations } from "./guide-citation-list";
 import { JwpubSidePanel } from "./jwpub-side-panel";
 import { BibleReferencesList, CROSS_REFERENCE_SOURCE_LABELS } from "./bible-references-panel";
 
@@ -85,6 +86,8 @@ interface BibleStudyTabsProps {
   /** "Guia de Pesquisa" entries for this chapter — already scoped to `selectedVerse` by the caller. See app/(app)/research-guide-actions.ts. */
   researchGuideEntries: { verse: number | null; contentHtml: string }[];
   researchGuideLoading: boolean;
+  /** The excerpts the entries' links name, keyed by id — gives each Guia row its title. */
+  researchGuideExtracts?: Record<number, ResearchGuideExtract>;
   /** A `data-jwpub-pubref` citation link inside a Guia entry was clicked — the caller owns the resolve-against-the-user's-library state and renders `JwpubReferenceSurface` itself (see useResearchGuideReference), because that surface must be a flex SIBLING of this component's own host panel to behave as a real sidebar, not nested inside it. */
   onOpenPublicationRef: (mepsDocumentId: number) => void;
   /** A `data-jwpub-extract` link (excerpts already embedded in the guide) was clicked — same reasoning as onOpenPublicationRef above. One link can name several excerpts, hence the list. */
@@ -339,6 +342,7 @@ export function BibleStudyTabs({
   videosLoading,
   researchGuideEntries,
   researchGuideLoading,
+  researchGuideExtracts,
   onOpenPublicationRef,
   onOpenExtract,
   noteMentions,
@@ -458,7 +462,10 @@ export function BibleStudyTabs({
   }, [noteMentions, selectedVerse, verseRange]);
   const mentionGroups = useMemo(() => groupByVerse(visibleMentions), [visibleMentions]);
 
-  const researchGuideGroups = useMemo(() => groupByVerse(researchGuideEntries), [researchGuideEntries]);
+  const guideCitations = useMemo(
+    () => (typeof DOMParser === "undefined" ? [] : parseGuideCitations(researchGuideEntries, researchGuideExtracts ?? {})),
+    [researchGuideEntries, researchGuideExtracts]
+  );
 
   // "Tema" primeiro, "mencionam" depois — um discurso construído em cima do
   // capítulo vale muito mais para quem está lendo do que um que leu dois
@@ -550,8 +557,8 @@ export function BibleStudyTabs({
             <TabsTrigger value="guia" className={tabPillClass("guia")}>
               <BookMarked className="size-3" />
               Guia
-              {refs.length + researchGuideEntries.length > 0 && (
-                <span className="ml-1 font-mono text-[10px]">{refs.length + researchGuideEntries.length}</span>
+              {refs.length + guideCitations.length > 0 && (
+                <span className="ml-1 font-mono text-[10px]">{refs.length + guideCitations.length}</span>
               )}
             </TabsTrigger>
             {noteMentions !== undefined && (
@@ -716,7 +723,7 @@ export function BibleStudyTabs({
         <TabsContent value="guia" className="flex flex-col gap-5">
           {(() => {
             const loading = researchGuideLoading || refsLoading;
-            if (refs.length === 0 && researchGuideEntries.length === 0) {
+            if (refs.length === 0 && guideCitations.length === 0) {
               return loading ? (
                 <BibleStudyRowsSkeleton />
               ) : (
@@ -775,21 +782,18 @@ export function BibleStudyTabs({
                   </section>
                 )}
 
-                {researchGuideEntries.length > 0 && (
+                {guideCitations.length > 0 && (
                   <section className="flex flex-col gap-2">
                     <span className="font-mono text-[10.5px] tracking-[0.04em] text-accent">
-                      guia de pesquisa ({researchGuideEntries.length})
+                      guia de pesquisa ({guideCitations.length})
                     </span>
-                    {researchGuideGroups.map((group) => (
-                      <div key={group.verse ?? "sup"} className="flex flex-col gap-1.5">
-                        {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                        {group.items.map((entry, index) => (
-                          <div key={`${group.verse ?? "sup"}-${index}`} className="rounded-2xl bg-secondary px-4 py-3">
-                            <StudyHtml html={entry.contentHtml} />
-                          </div>
-                        ))}
-                      </div>
-                    ))}
+                    <GuideCitationList
+                      items={guideCitations}
+                      showVerse={whole}
+                      onOpenExtract={onOpenExtract}
+                      onOpenPublicationRef={onOpenPublicationRef}
+                      heading={(verse) => <VerseHeading verse={verse} onClick={narrow(verse)} />}
+                    />
                   </section>
                 )}
               </>
@@ -911,6 +915,7 @@ export function BibleStudyPanel({
           <BibleStudyTabs
             {...tabsProps}
             researchGuideEntries={researchGuideEntries}
+            researchGuideExtracts={researchGuideExtracts}
             onOpenPublicationRef={openPublicationRef}
             onOpenExtract={onOpenExtract}
             onOpenNote={setOpenMention}

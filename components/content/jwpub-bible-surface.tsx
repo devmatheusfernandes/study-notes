@@ -668,6 +668,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               videosLoading={videosLoading}
               researchGuideEntries={researchGuideEntries}
               researchGuideLoading={researchGuideLoading}
+              researchGuideExtracts={researchGuideExtracts}
               onOpenPublicationRef={openPublicationRef}
               onOpenExtract={onOpenExtract}
               tab={studyTab}
