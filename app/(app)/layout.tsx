@@ -5,6 +5,7 @@ import { SidePanelStackProvider } from "@/components/content/side-panel-stack";
 import { FloatingWindowsHost } from "@/components/content/floating-windows-host";
 import { StoreHydration } from "@/components/providers/store-hydration";
 import { DockedChat } from "@/components/chat/docked-chat";
+import { DockedNote } from "@/components/note/docked-note";
 import { ChatHydration } from "@/components/chat/chat-hydration";
 import { LockProvider } from "@/components/lock/lock-provider";
 import { PublicationConflictHost } from "@/components/content/publication-conflict-host";
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <PublicationConflictHost />
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col"><Suspense>{children}</Suspense></div>
+        <DockedNote />
         <DockedChat />
         <AssistantSurface />
         <FloatingWindowsHost />

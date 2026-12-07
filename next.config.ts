@@ -37,6 +37,8 @@ const csp = [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
+const embedCsp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" },
@@ -55,7 +57,18 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      // Everything refuses framing, except /embed/*: the side dock frames those from this same origin.
+      { source: "/((?!embed/).*)", headers: securityHeaders },
+      {
+        source: "/embed/:path*",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy"
+            ? { ...h, value: embedCsp }
+            : h.key === "X-Frame-Options"
+              ? { ...h, value: "SAMEORIGIN" }
+              : h
+        ),
+      },
       // The service worker needs to be fetched fresh and must never be framed/sniffed differently.
       {
         source: "/serwist/:path*",
