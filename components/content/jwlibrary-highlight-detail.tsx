@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { queueDeleteHighlight, queueDeleteNote, queueSetHighlightColor } from "@/lib/offline/jwlibrary-mutations";
 import {
   addTagToJwlibraryNote,
+  createJwlibraryTag,
   getJwlibraryNoteTagIds,
   listOwnJwlibraryTags,
   removeTagFromJwlibraryNote,
@@ -66,7 +67,8 @@ export function JwlibraryHighlightDetail({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [noteId, setNoteId] = useState<string | null>(note?.id ?? null);
   const [focused, setFocused] = useState(false);
-  const [tagMenuOpen, setTagMenuOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
   const [allTags, setAllTags] = useState<JwlibraryTagView[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -87,10 +89,14 @@ export function JwlibraryHighlightDetail({
     };
   }, [noteId]);
 
-  const editing = focused || tagMenuOpen;
+  const editing = focused;
   const hex = colorIndex != null ? JWLIBRARY_HIGHLIGHT_COLORS[colorIndex]?.hex : undefined;
   const noteTags = allTags.filter((t) => tagIds.includes(t.id));
-  const addable = allTags.filter((t) => !tagIds.includes(t.id));
+  const typed = query.trim().toLowerCase();
+  const suggestions = allTags.filter(
+    (t) => !tagIds.includes(t.id) && (!typed || (t.name ?? "").toLowerCase().includes(typed))
+  );
+  const exact = allTags.find((t) => (t.name ?? "").toLowerCase() === typed);
 
   async function addTag(tag: JwlibraryTagView) {
     if (!noteId) return;
@@ -100,6 +106,25 @@ export function JwlibraryHighlightDetail({
       setTagIds((prev) => prev.filter((id) => id !== tag.id));
       notify.error(result.error);
     }
+  }
+
+  /** Enter in the tag field: an existing tag by that name, else a new one. */
+  async function submitTag() {
+    const name = query.trim();
+    if (!name || !noteId) return;
+    setQuery("");
+    if (exact) {
+      if (!tagIds.includes(exact.id)) await addTag(exact);
+      return;
+    }
+    const created = await createJwlibraryTag(name);
+    if (!created.id) {
+      notify.error(created.error ?? "Não foi possível criar a etiqueta.");
+      return;
+    }
+    const tag: JwlibraryTagView = { id: created.id, tagType: 1, name };
+    setAllTags((prev) => [...prev, tag]);
+    await addTag(tag);
   }
 
   async function removeTag(tag: JwlibraryTagView) {
@@ -208,46 +233,74 @@ export function JwlibraryHighlightDetail({
           </div>
         )}
 
-        {(noteTags.length > 0 || (editing && noteId)) && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {noteTags.map((tag) => (
-              <span
-                key={tag.id}
-                className="flex h-6 items-center gap-1 border border-foreground/25 px-2 text-[11.5px] text-foreground/80"
-              >
-                {tag.name || "Sem nome"}
-                {editing && (
-                  <button
-                    type="button"
-                    aria-label={`Remover etiqueta ${tag.name}`}
-                    onClick={() => void removeTag(tag)}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <X className="size-3" />
-                  </button>
+        {(noteTags.length > 0 || editing) && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {noteTags.map((tag) => (
+                <span
+                  key={tag.id}
+                  className="flex h-6 items-center gap-1 border border-foreground/25 px-2 text-[11.5px] text-foreground/80"
+                >
+                  {tag.name || "Sem nome"}
+                  {editing && (
+                    <button
+                      type="button"
+                      aria-label={`Remover etiqueta ${tag.name}`}
+                      onClick={() => void removeTag(tag)}
+                      className="text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {editing && (
+                <button
+                  type="button"
+                  aria-label="Adicionar etiqueta"
+                  title={noteId ? "Adicionar etiqueta" : "Escreva a nota para poder adicionar etiquetas"}
+                  disabled={!noteId}
+                  onClick={() => setAdding((v) => !v)}
+                  className="flex size-6 items-center justify-center border border-foreground/25 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
+            </div>
+            {editing && adding && noteId && (
+              <div className="flex flex-col gap-1.5">
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void submitTag();
+                    } else if (e.key === "Escape") {
+                      setAdding(false);
+                      setQuery("");
+                    }
+                  }}
+                  placeholder="Etiqueta (Enter para criar ou adicionar)"
+                  aria-label="Nome da etiqueta"
+                  className="h-7 w-full border-b border-foreground/25 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground/70"
+                />
+                {suggestions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {suggestions.slice(0, 12).map((tag) => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => void addTag(tag)}
+                        className="flex h-6 items-center border border-dashed border-foreground/25 px-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {tag.name || "Sem nome"}
+                      </button>
+                    ))}
+                  </div>
                 )}
-              </span>
-            ))}
-            {editing && noteId && addable.length > 0 && (
-              <DropdownMenu open={tagMenuOpen} onOpenChange={setTagMenuOpen}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Adicionar etiqueta"
-                    title="Adicionar etiqueta"
-                    className="flex size-6 items-center justify-center border border-foreground/25 text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-60 overflow-y-auto">
-                  {addable.map((tag) => (
-                    <DropdownMenuItem key={tag.id} onSelect={() => void addTag(tag)}>
-                      {tag.name || "Sem nome"}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              </div>
             )}
           </div>
         )}
