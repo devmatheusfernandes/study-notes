@@ -16,9 +16,15 @@ export interface GuideCitation {
   pubRefId: number | null;
 }
 
+/** Entities as they sit in the stored caption ("em&nbsp;uníssono") turned into the characters they stand for. */
+function decodeEntities(text: string): string {
+  const decoded = new DOMParser().parseFromString(text, "text/html").documentElement.textContent ?? text;
+  return decoded.replace(/ /g, " ").replace(/\s+/g, " ").trim();
+}
+
 function captionPart(caption: string | null, cls: "etitle" | "eloc"): string | null {
   const match = caption?.match(new RegExp(`class="${cls}"[^>]*>([^<]*)<`));
-  const text = match?.[1]?.trim();
+  const text = match?.[1] ? decodeEntities(match[1]) : "";
   return text ? text : null;
 }
 
@@ -64,7 +70,7 @@ export function parseGuideCitations(
           items.push({
             key,
             verse: entry.verse,
-            title: captionPart(extract.caption, "etitle") ?? extract.refTitle ?? publication,
+            title: captionPart(extract.caption, "etitle") ?? (extract.refTitle ? decodeEntities(extract.refTitle) : publication),
             publication,
             extract,
             pubRefId: null,
@@ -163,13 +169,20 @@ export function GuideCitationList({
 }) {
   const groups = useMemo(() => {
     const out: { verse: number | null; items: GuideCitation[] }[] = [];
+    // Without verse headings (a verse or passage), the same article cited under two verses is one row.
+    const seen = new Set<string>();
     for (const item of items) {
+      if (!showVerse) {
+        const identity = item.extract ? `x${item.extract.extractId}` : `p${item.pubRefId}:${item.publication}`;
+        if (seen.has(identity)) continue;
+        seen.add(identity);
+      }
       const last = out[out.length - 1];
       if (last && last.verse === item.verse) last.items.push(item);
       else out.push({ verse: item.verse, items: [item] });
     }
     return out;
-  }, [items]);
+  }, [items, showVerse]);
 
   return (
     <div className="flex flex-col gap-2">
