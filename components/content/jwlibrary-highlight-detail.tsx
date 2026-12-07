@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import DOMPurify from "dompurify";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { HighlightSwatch } from "@/components/ui/highlight-swatch";
@@ -109,25 +110,39 @@ export function JwlibraryHighlightDetail({
     <>
       {note ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-1.5 self-end">
-            <button
-              type="button"
-              onClick={() => setEditing((v) => !v)}
-              aria-label={editing ? "Concluir edição" : "Editar nota"}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-            >
-              {editing ? <Check className="size-3.5" /> : <Pencil className="size-3.5" />}
-              {editing ? "Concluir" : "Editar"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteOpen(true)}
-              aria-label="Excluir nota"
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-destructive transition-colors hover:bg-destructive/10"
-            >
-              <Trash2 className="size-3.5" />
-              Excluir
-            </button>
+          <div className="flex items-center gap-1 self-end">
+            {editing && (
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                aria-label="Concluir edição"
+                className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-accent transition-colors hover:bg-foreground/10"
+              >
+                <Check className="size-3.5" />
+                Concluir
+              </button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Opções da nota"
+                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setEditing(true)}>
+                  <Pencil className="size-4" />
+                  Editar
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDeleteOpen(true)}>
+                  <Trash2 className="size-4" />
+                  Excluir
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {editing ? (
             <InlineHighlightNote
@@ -138,7 +153,17 @@ export function JwlibraryHighlightDetail({
               }}
             />
           ) : (
-            <>
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                // A tap on the note starts editing — but not one on a link inside it.
+                if (!(e.target as HTMLElement).closest("a")) setEditing(true);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && setEditing(true)}
+              title="Clique para editar"
+              className="-mx-2 flex cursor-text flex-col gap-3 rounded-md px-2 py-1 transition-colors hover:bg-foreground/[0.05]"
+            >
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {tags.map((tag) => (
@@ -158,7 +183,7 @@ export function JwlibraryHighlightDetail({
                 }}
               />
             )}
-            </>
+            </div>
           )}
         </div>
       ) : highlightId ? (
