@@ -118,9 +118,9 @@ function CitationRow({
       ref={ref}
       type="button"
       onClick={() => (item.extract ? onOpenExtract([item.extract.extractId]) : onOpenPublicationRef(item.pubRefId as number))}
-      className="flex w-full items-center gap-3 rounded-2xl px-1.5 py-1.5 text-left transition-colors hover:bg-secondary"
+      className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-secondary"
     >
-      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary text-muted-foreground">
+      <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-secondary text-muted-foreground">
         {thumb ? (
           // eslint-disable-next-line @next/next/no-img-element -- WOL CDN illustration, not a local asset
           <img src={thumb} alt="" loading="lazy" className="size-full object-cover" />

@@ -26,7 +26,7 @@ import type {
 } from "@/app/(app)/bible-actions";
 import { GuideCitationList, parseGuideCitations } from "./guide-citation-list";
 import { JwpubSidePanel } from "./jwpub-side-panel";
-import { BibleReferencesList, CROSS_REFERENCE_SOURCE_LABELS } from "./bible-references-panel";
+import { BibleReferencePreview, BibleReferencesList, CROSS_REFERENCE_SOURCE_LABELS } from "./bible-references-panel";
 
 /**
  * "notas" is study notes + footnotes + cross references in one tab (they used
@@ -226,11 +226,11 @@ function VideoRow({ video, chapter, expanded, onToggle }: VideoRowProps) {
         onClick={onToggle}
         aria-expanded={expanded}
         className={cn(
-          "flex items-start gap-2.5 rounded-2xl px-2.5 py-2.5 text-left transition-colors",
+          "flex items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors",
           expanded ? "bg-surface-elevated" : "bg-secondary hover:bg-surface-elevated"
         )}
       >
-        <span className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-xs bg-black/50">
+        <span className="relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-[3px] bg-black/50">
           {video.coverImage && (
             // eslint-disable-next-line @next/next/no-img-element -- JW.org CDN host, not a local asset Next can optimize
             <img src={video.coverImage} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -358,6 +358,8 @@ export function BibleStudyTabs({
   // 420px wide and two <video> elements side by side would both be tiny and
   // both be downloading.
   const [openVideoId, setOpenVideoId] = useState<string | null>(null);
+  // A cross reference opened in place: it replaces the panel body until "Voltar".
+  const [previewRef, setPreviewRef] = useState<CrossReference | null>(null);
   const [notasFilter, setNotasFilter] = useState<NotasFilter>("todos");
   // Delegated click for the `data-bible-ref="book:chapter:verse"`,
   // `data-bible-appendix-ref` and (Guia tab only) `data-jwpub-pubref` links
@@ -501,6 +503,18 @@ export function BibleStudyTabs({
 
   return (
     <div ref={contentRef} className="flex flex-col gap-3">
+      {previewRef && (
+        <BibleReferencePreview
+          reference={previewRef}
+          books={books}
+          onBack={() => setPreviewRef(null)}
+          onGo={(bookOrder, ch, verse) => {
+            setPreviewRef(null);
+            onSelectReference(bookOrder, ch, verse);
+          }}
+        />
+      )}
+      <div className={cn("flex flex-col gap-3", previewRef && "hidden")}>
       {!hideScopeRow && (
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] tracking-[0.04em] text-accent">{scopeLabel}</span>
@@ -770,12 +784,7 @@ export function BibleStudyTabs({
                       return (
                         <div key={key} className="flex flex-col gap-1.5">
                           {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                          <BibleReferencesList
-                            refs={group.items}
-                            books={books}
-                            onSelectReference={onSelectReference}
-                            cacheKeyPrefix={`v${key}-`}
-                          />
+                          <BibleReferencesList refs={group.items} books={books} onOpenReference={setPreviewRef} />
                         </div>
                       );
                     })}
@@ -846,6 +855,7 @@ export function BibleStudyTabs({
           )}
         </TabsContent>
       </Tabs>
+      </div>
     </div>
   );
 }

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Fragment, useEffect, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BIBLE_BOOK_ABBREVIATIONS_PT } from "@/lib/bible/book-abbreviations";
 import {
   getBibleVerseRange,
   getBibleVerseByReference,
@@ -15,25 +14,31 @@ import {
 } from "@/app/(app)/bible-actions";
 import { ReferenceContentSkeleton } from "./reference-surface-skeleton";
 
+function versesLabel(ref: CrossReference): string {
+  if (ref.refStartVerse === null) return `${ref.refChapter} (sobrescrito)`;
+  return `${ref.refChapter}:${ref.refEndVerse ? `${ref.refStartVerse}-${ref.refEndVerse}` : ref.refStartVerse}`;
+}
+
+/** "Gênesis 7:11" — the full name, for a title. */
+export function referenceLabel(ref: CrossReference, books: BibleBook[]): string {
+  const bookName = books.find((b) => b.bookOrder === ref.refBookOrder)?.book ?? "";
+  return `${bookName} ${versesLabel(ref)}`;
+}
+
+/** "Gên 7:11" — the abbreviated form the marginal list is written in. */
+function shortLabel(ref: CrossReference, books: BibleBook[]): string {
+  const name =
+    BIBLE_BOOK_ABBREVIATIONS_PT[ref.refBookOrder] ?? books.find((b) => b.bookOrder === ref.refBookOrder)?.book ?? "";
+  return `${name} ${versesLabel(ref)}`;
+}
+
 interface BibleReferencesListProps {
   refs: CrossReference[];
   books: BibleBook[];
-  onSelectReference: (bookOrder: number, chapter: number, verse: number) => void;
-  /** Disambiguates the lazy-load cache when several lists are on screen at once (the whole-chapter view renders one per verse). */
-  cacheKeyPrefix?: string;
+  /** A reference was tapped: the host swaps its body for that text, with a way back. */
+  onOpenReference: (ref: CrossReference) => void;
 }
 
-function referenceLabel(ref: CrossReference, books: BibleBook[]): string {
-  const bookName = books.find((b) => b.bookOrder === ref.refBookOrder)?.book ?? "";
-  // A null start verse means the target is a Psalm superscription, which has
-  // no verse number of its own — labeling it "51:null" or "51:0" would be
-  // worse than naming what it actually is.
-  if (ref.refStartVerse === null) return `${bookName} ${ref.refChapter} (sobrescrito)`;
-  const verseRange = ref.refEndVerse ? `${ref.refStartVerse}-${ref.refEndVerse}` : String(ref.refStartVerse);
-  return `${bookName} ${ref.refChapter}:${verseRange}`;
-}
-
-type VerseState = BibleVerseRow[] | "loading" | "error";
 
 /**
  * Groups references by their marginal letter.
@@ -67,127 +72,98 @@ export const CROSS_REFERENCE_SOURCE_LABELS: Record<CrossReferenceSource, string>
 };
 
 /**
- * A list of cross references — see getVerseCrossReferences /
- * getChapterCrossReferences in app/(app)/bible-actions.ts. Rendered inside
- * BibleStudyPanel, which owns the shell, the scope label and the source
- * toggle; this component is only the list, so the panel can stack several of
- * them (one per verse) in its whole-chapter view.
- *
- * Each reference is an accordion row: tapping the label expands it in place
- * to show the actual verse text (fetched lazily, only once per row, cached in
- * `versesByKey`), with a separate "Ir até o capítulo" button to navigate —
- * clicking the label itself deliberately doesn't jump away.
+ * A verse's cross references the way the margin of the printed Bible reads: the
+ * letter, then its references run together ("g  De 7:10; 2Te 1:7-9"). Each one
+ * is a link that opens its text in place (see BibleReferencePreview).
  */
-export function BibleReferencesList({
-  refs,
+export function BibleReferencesList({ refs, books, onOpenReference }: BibleReferencesListProps) {
+  const groups = groupByMarker(refs);
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {groups.map((group, groupIndex) => (
+        <li key={groupIndex} className="flex gap-2 text-[13.5px] leading-relaxed">
+          {group.letter && <span className="w-3 shrink-0 font-bold italic text-foreground">{group.letter}</span>}
+          <span className="min-w-0 flex-1">
+            {group.refs.map((ref, index) => (
+              <Fragment key={index}>
+                {index > 0 && <span className="text-muted-foreground">; </span>}
+                <button
+                  type="button"
+                  onClick={() => onOpenReference(ref)}
+                  className="text-accent underline-offset-2 hover:underline"
+                >
+                  {shortLabel(ref, books)}
+                </button>
+              </Fragment>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A tapped cross reference, read in the panel itself: back button on top, the text, then a jump to the chapter. */
+export function BibleReferencePreview({
+  reference,
   books,
-  onSelectReference,
-  cacheKeyPrefix = "",
-}: BibleReferencesListProps) {
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
-  const [versesByKey, setVersesByKey] = useState<Record<string, VerseState>>({});
+  onBack,
+  onGo,
+}: {
+  reference: CrossReference;
+  books: BibleBook[];
+  onBack: () => void;
+  onGo: (bookOrder: number, chapter: number, verse: number) => void;
+}) {
+  const [verses, setVerses] = useState<BibleVerseRow[] | "loading" | "error">("loading");
 
-  async function toggle(key: string, ref: CrossReference) {
-    if (expandedKey === key) {
-      setExpandedKey(null);
-      return;
-    }
-    setExpandedKey(key);
-    if (versesByKey[key]) return;
-    setVersesByKey((prev) => ({ ...prev, [key]: "loading" }));
-
-    // A superscription target has no verse number, so the range query can't
-    // address it — getBibleVerseByReference's `verse: null` branch is the one
-    // that looks up `is_superscription` instead.
-    const result =
-      ref.refStartVerse === null
-        ? await getBibleVerseByReference(ref.refBookOrder, ref.refChapter, null).then((r) => ({
+  useEffect(() => {
+    let cancelled = false;
+    const load =
+      reference.refStartVerse === null
+        ? getBibleVerseByReference(reference.refBookOrder, reference.refChapter, null).then((r) => ({
             verses: r.verse ? [r.verse] : undefined,
           }))
-        : await getBibleVerseRange(ref.refBookOrder, ref.refChapter, ref.refStartVerse, ref.refEndVerse);
-
-    setVersesByKey((prev) => ({ ...prev, [key]: result.verses ?? "error" }));
-  }
-
-  const groups = groupByMarker(refs);
+        : getBibleVerseRange(reference.refBookOrder, reference.refChapter, reference.refStartVerse, reference.refEndVerse);
+    void load.then((result) => {
+      if (!cancelled) setVerses(result.verses ?? "error");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reference]);
 
   return (
-        <ul className="flex flex-col gap-1.5">
-          {groups.map((group, groupIndex) =>
-            group.refs.map((ref, index) => {
-              const key = `${cacheKeyPrefix}${groupIndex}-${index}`;
-              const expanded = expandedKey === key;
-              const verseState = versesByKey[key];
-              return (
-                <li key={key} className="overflow-hidden rounded-2xl bg-secondary">
-                  <button
-                    type="button"
-                    onClick={() => void toggle(key, ref)}
-                    aria-expanded={expanded}
-                    className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13px] text-foreground transition-colors hover:bg-surface"
-                  >
-                    {group.letter && index === 0 && (
-                      <span className="font-mono text-[10px] text-accent">{group.letter}</span>
-                    )}
-                    <span className={cn("flex-1", group.letter && index > 0 && "pl-[13px]")}>
-                      {referenceLabel(ref, books)}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        "size-4 shrink-0 text-muted-foreground transition-transform",
-                        expanded && "rotate-180"
-                      )}
-                    />
-                  </button>
-
-                  <AnimatePresence initial={false}>
-                    {expanded && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2, ease: "easeOut" }}
-                        className="overflow-hidden"
-                      >
-                        <div className="flex flex-col gap-3 px-4 pb-4">
-                          {verseState === undefined || verseState === "loading" ? (
-                            <ReferenceContentSkeleton paragraphs={1} />
-                          ) : verseState === "error" ? (
-                            <p className="text-[12px] text-destructive">Não foi possível carregar o versículo.</p>
-                          ) : (
-                            <div className="flex flex-col gap-1 text-[13px] leading-relaxed text-foreground/90">
-                              {verseState.map((v) => (
-                                // whitespace-pre-line: verse text carries real
-                                // `\n` for poetry — see bible-chapter-view.tsx.
-                                <p key={v.id} className="whitespace-pre-line">
-                                  {v.verse !== null && (
-                                    <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">
-                                      {v.verse}
-                                    </span>
-                                  )}
-                                  {v.text ?? "texto não disponível nesta tradução"}
-                                </p>
-                              ))}
-                            </div>
-                          )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            fullWidth
-                            onClick={() =>
-                              onSelectReference(ref.refBookOrder, ref.refChapter, ref.refStartVerse ?? 1)
-                            }
-                          >
-                            Ir até o capítulo
-                          </Button>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </li>
-              );
-            })
-          )}
-        </ul>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" size="sm" leftIcon={<ChevronLeft />} onClick={onBack} className="-ml-2">
+          Voltar
+        </Button>
+        <span className="font-heading text-[14px]">{referenceLabel(reference, books)}</span>
+      </div>
+      {verses === "loading" ? (
+        <ReferenceContentSkeleton paragraphs={1} />
+      ) : verses === "error" ? (
+        <p className="text-[12px] text-destructive">Não foi possível carregar o versículo.</p>
+      ) : (
+        <div className="flex flex-col gap-1 text-[14.5px] leading-relaxed text-foreground/90">
+          {verses.map((v) => (
+            // whitespace-pre-line: verse text carries real `\n` for poetry — see bible-chapter-view.tsx.
+            <p key={v.id} className="whitespace-pre-line">
+              {v.verse !== null && <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">{v.verse}</span>}
+              {v.text ?? "texto não disponível nesta tradução"}
+            </p>
+          ))}
+        </div>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        fullWidth
+        onClick={() => onGo(reference.refBookOrder, reference.refChapter, reference.refStartVerse ?? 1)}
+      >
+        Ir até o capítulo
+      </Button>
+    </div>
   );
 }
