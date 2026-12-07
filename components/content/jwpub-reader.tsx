@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useDockEmbedded } from "@/hooks/use-dock-embedded";
+import { prefetchBibleHighlights } from "@/hooks/use-bible-passage-highlights";
 import { AnimatePresence, motion } from "framer-motion";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { ArrowLeft, ChevronLeft, ChevronRight, List, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
@@ -501,6 +502,8 @@ export function JwpubReader({
         const verses = result.verses.filter((v) => v.id >= firstVerseId && v.id <= lastVerseId);
         bibleRangeCache.current.set(`${firstVerseId}-${lastVerseId}`, verses);
       }
+      // The cited texts are known now, so their chapters' highlights and notes can be warmed too.
+      prefetchBibleHighlights(result.verses.map((v) => ({ bookOrder: v.bookOrder, chapter: v.chapter })));
     }).catch(() => {
       // Offline: Bible citations just open on demand (and say so if they can't).
     });

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDockEmbedded } from "@/hooks/use-dock-embedded";
+import { prefetchBibleHighlights } from "@/hooks/use-bible-passage-highlights";
+import { findBibleReferencesInNote } from "@/lib/bible/parse-reference";
 import { motion } from "framer-motion";
 import { ArrowLeft, AudioLines, ImagePlus, ListTree, Lock, Maximize2, Minimize2, PenLine, Search, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -140,6 +142,24 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
 
   const [title, setTitle] = useState(effectiveTitle);
   const [body, setBody] = useState(effectiveBody);
+
+  // The scriptures the note cites: their chapters' highlights and notes are warmed in the background,
+  // so tapping a citation opens its text with the marks already there. Debounced while typing.
+  useEffect(() => {
+    if (!body) return;
+    const timer = setTimeout(() => {
+      const text = body
+        .replace(/<\/(?:p|li|h[1-6]|div|blockquote)>|<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&nbsp;/g, " ");
+      prefetchBibleHighlights(
+        findBibleReferencesInNote(text)
+          .slice(0, 40)
+          .map((r) => ({ bookOrder: r.bookOrder, chapter: r.chapter }))
+      );
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [body]);
   // Once a new note is persisted we keep writing to that same id.
   const [createdId, setCreatedId] = useState<string | null>(noteId ?? null);
   const editorRef = useRef<RichTextEditorHandle>(null);

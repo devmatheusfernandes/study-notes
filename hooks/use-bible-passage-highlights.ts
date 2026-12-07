@@ -5,7 +5,7 @@ import { getBibleChapterHighlights, type BibleVerseHighlight } from "@/app/(app)
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { JW_MARKS_CHANGED_EVENT, useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { queueCreateHighlight, queueDeleteHighlight } from "@/lib/offline/jwlibrary-mutations";
-import { loadStudyData, peekStudyCache, storeStudyData, studyCacheKey } from "@/lib/cache/study-cache";
+import { loadStudyData, peekStudyCache, prefetchStudyData, storeStudyData, studyCacheKey } from "@/lib/cache/study-cache";
 import { mergeHighlightRange } from "@/lib/highlight-merge";
 import type { BiblePassageSpan } from "@/components/content/bible-passage-text";
 
@@ -23,6 +23,42 @@ export function bibleLocation(bookOrder: number, chapter: number) {
     track: null,
     locationType: 0,
   };
+}
+
+/** One chapter's marks and notes, after whatever the outbox still holds has been sent (the server only knows what it has). */
+async function fetchChapterHighlights(bookOrder: number, chapter: number) {
+  try {
+    if (useJwOutbox.getState().ops.length > 0) await useJwOutbox.getState().sync();
+    const { highlights, error } = await getBibleChapterHighlights(bookOrder, chapter);
+    return highlights ? { data: highlights } : { error: error ?? "Sem destaques." };
+  } catch {
+    return { error: "Offline" }; // Offline — whatever is on screen stays.
+  }
+}
+
+const prefetched = new Set<string>();
+const MAX_PREFETCHED_CHAPTERS = 30;
+
+/**
+ * Warms the marks and notes of the Bible chapters a note or publication cites, so a citation opens with
+ * its highlights already painted. One quiet request at a time, spaced out and started after a pause:
+ * Server Actions run one by one, so a burst would make whatever the reader taps next wait behind it.
+ */
+export function prefetchBibleHighlights(chapters: { bookOrder: number; chapter: number }[]) {
+  const todo = [...new Map(chapters.map((c) => [`${c.bookOrder}:${c.chapter}`, c] as const)).entries()]
+    .filter(([key]) => !prefetched.has(key))
+    .slice(0, MAX_PREFETCHED_CHAPTERS);
+  for (const [key] of todo) prefetched.add(key);
+
+  let index = 0;
+  const step = () => {
+    const entry = todo[index++];
+    if (!entry) return;
+    const { bookOrder, chapter } = entry[1];
+    prefetchStudyData(studyCacheKey("highlights", bookOrder, chapter), () => fetchChapterHighlights(bookOrder, chapter));
+    setTimeout(step, 300);
+  };
+  setTimeout(step, 1500);
 }
 
 /**
@@ -52,16 +88,7 @@ export function useBiblePassageHighlights(verses: BibleVerseRow[] | null) {
       // Stale-while-revalidate (memory → IndexedDB → server): what was seen before paints at once, and the
       // server's copy replaces it only if it differs. The request itself is dispatched right away — Server
       // Actions run one at a time, so anything awaited first lets the study tabs' requests queue ahead of it.
-      const fetcher = async () => {
-        try {
-          // The server only knows what the outbox has already sent.
-          if (useJwOutbox.getState().ops.length > 0) await useJwOutbox.getState().sync();
-          const { highlights, error } = await getBibleChapterHighlights(bookOrder, chapter);
-          return highlights ? { data: highlights } : { error: error ?? "Sem destaques." };
-        } catch {
-          return { error: "Offline" }; // Offline — whatever is on screen stays.
-        }
-      };
+      const fetcher = () => fetchChapterHighlights(bookOrder, chapter);
       const apply = (next: BibleVerseHighlight[] | undefined) => {
         if (!cancelled && next) setByChapter((prev) => ({ ...prev, [key]: next }));
       };
