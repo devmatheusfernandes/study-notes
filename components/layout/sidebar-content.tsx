@@ -50,7 +50,7 @@ function NavLink({
       }}
       className={cn(
         "flex items-center gap-2.5 rounded-full px-3 py-2 text-[13.5px] transition-colors",
-        collapsed && "justify-center px-0 py-2.5",
+        collapsed && "mx-auto size-10 justify-center rounded-xl p-0",
         active
           ? "bg-primary/[0.18] font-semibold text-accent"
           : "text-foreground/70 hover:bg-secondary hover:text-foreground"
@@ -96,7 +96,7 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
               // Matches NavLink's collapsed pill exactly (full-width, same
               // padding/icon size) so it reads as one more icon in the same
               // column instead of a smaller, oddly-spaced control of its own.
-              collapsed ? "flex w-full items-center justify-center py-2.5" : "p-1.5"
+              collapsed ? "mx-auto flex size-10 items-center justify-center rounded-xl" : "p-1.5"
             )}
           >
             {collapsed ? (
