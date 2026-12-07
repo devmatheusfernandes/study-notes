@@ -168,7 +168,12 @@ export function FloatingWindow({ id, title, onClose, toolbar, headerActions, chi
         {/* The scroller is in normal flow (so an auto-height window can size to it); overlays sit over this
             wrapper rather than inside the scroller, so they don't scroll with the content. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+            style={{ "--panel-px": "1rem", "--panel-pt": "1rem" } as React.CSSProperties}
+          >
+            {children}
+          </div>
           {overlays}
         </div>
 

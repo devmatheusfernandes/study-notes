@@ -8,6 +8,16 @@ import { Vault, VaultContent, VaultTitle } from "@/components/ui/vault";
 import { useSidePanelSlot } from "./side-panel-stack";
 import { EmbeddedPanelProvider, useEmbeddedPanel } from "./embedded-panel-context";
 
+/**
+ * The padding a panel's body gives its content, as variables: a card that should touch the panel's edges
+ * (the highlight note) cancels exactly this much with negative margins, whichever host it is in.
+ */
+type PadVars = React.CSSProperties & { "--panel-px": string; "--panel-pt": string };
+const PAD_PANEL = { "--panel-px": "1.25rem", "--panel-pt": "1.25rem" } as PadVars;
+const PAD_EMBEDDED = { "--panel-px": "1rem", "--panel-pt": "1rem" } as PadVars;
+/** The Vault's header leaves a 0.75rem gap above the body. */
+const PAD_VAULT = { "--panel-px": "0", "--panel-pt": "0" } as PadVars;
+
 interface JwpubSidePanelProps {
   open: boolean;
   title: string;
@@ -88,7 +98,9 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
           </div>
           {headerActions}
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4" style={PAD_EMBEDDED}>
+          {children}
+        </div>
       </div>
     ) : null;
   }
@@ -116,7 +128,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
             </div>
             {headerActions}
           </div>
-          {children}
+          <div style={PAD_VAULT}>{children}</div>
         </VaultContent>
       </Vault>
       {overlays}
@@ -183,7 +195,9 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
             */}
             <div className="relative min-h-0 flex-1">
               <div className="h-full overflow-y-auto overscroll-contain">
-                <div className="p-5">{children}</div>
+                <div className="p-5" style={PAD_PANEL}>
+                  {children}
+                </div>
               </div>
               {/* In-place navigation: whatever this panel opens covers its body, with a back arrow (see EmbeddedPanelKind). */}
               {overlays && <EmbeddedPanelProvider value="sidebar">{overlays}</EmbeddedPanelProvider>}

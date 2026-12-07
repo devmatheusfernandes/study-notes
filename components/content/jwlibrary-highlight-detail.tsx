@@ -22,7 +22,7 @@ import {
   type CreateJwlibraryNoteInput,
   type JwlibraryTagView,
 } from "@/app/(app)/jwlibrary-actions";
-import { InlineHighlightNote } from "./inline-highlight-note";
+import { InlineHighlightNote, selectionTitle } from "./inline-highlight-note";
 import type { EditableJwlibraryNote } from "./jwlibrary-note-editor-vault";
 
 /** Where a note written on a note-less highlight is anchored — what the editor needs to create it. */
@@ -143,7 +143,12 @@ export function JwlibraryHighlightDetail({
         onBlur={(e) => {
           if (!cardRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
         }}
-        style={hex ? { backgroundColor: `${hex}26` } : undefined}
+        // Touches the panel's edges and header: cancels the padding the host's body gives its content.
+        style={{
+          marginInline: "calc(var(--panel-px, 0px) * -1)",
+          marginTop: "calc(var(--panel-pt, 0px) * -1)",
+          ...(hex ? { backgroundColor: `${hex}26` } : null),
+        }}
         className={cn("relative flex flex-col gap-3 px-4 py-3", !hex && "bg-foreground/[0.05]")}
       >
         <div className="absolute right-1.5 top-1.5">
@@ -166,14 +171,12 @@ export function JwlibraryHighlightDetail({
           </DropdownMenu>
         </div>
 
-        {!noteId && highlightText && (
-          <p className="line-clamp-3 pr-8 text-[12.5px] italic leading-relaxed text-muted-foreground">“{highlightText}”</p>
-        )}
-
         <div className="pr-6">
           <InlineHighlightNote
             plain
             note={note}
+            // The highlighted text is the title until the user writes another: a note never starts untitled.
+            defaultTitle={selectionTitle(highlightText)}
             createInput={
               anchor
                 ? () => ({
