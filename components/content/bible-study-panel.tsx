@@ -56,6 +56,8 @@ interface BibleStudyTabsProps {
   verseRange?: VerseRange | null;
   /** Clears the verse filter and goes back to the whole-chapter view. */
   onClearVerse: () => void;
+  /** Reads the whole chapter around the verse in view; absent when the chapter is already on screen. */
+  onOpenContext?: () => void;
   /** Narrows the panel to one verse — the whole-chapter view's headings. */
   onSelectVerse: (verse: number) => void;
 
@@ -319,6 +321,7 @@ export function BibleStudyTabs({
   selectedVerse,
   verseRange = null,
   onClearVerse,
+  onOpenContext,
   onSelectVerse,
   refs,
   refsLoading,
@@ -505,6 +508,16 @@ export function BibleStudyTabs({
             className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
           >
             {clearLabel}
+          </button>
+        )}
+        {!whole && onOpenContext && (
+          <button
+            type="button"
+            onClick={onOpenContext}
+            title="Ler o capítulo inteiro deste versículo"
+            className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            contexto
           </button>
         )}
       </div>

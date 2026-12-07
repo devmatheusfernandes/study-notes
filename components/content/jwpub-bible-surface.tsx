@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  getBibleChapterVerses,
   getBibleVerseRange,
   listBibleBooks,
   type BibleBook,
@@ -66,8 +67,10 @@ function SurfaceShell({
   overlays,
   toolbar,
   onBack,
+  headerActions,
   children,
 }: {
+  headerActions?: React.ReactNode;
   floatingId?: string;
   open: boolean;
   title: string;
@@ -94,6 +97,7 @@ function SurfaceShell({
       title={title}
       onClose={onClose}
       onBack={onBack}
+      headerActions={headerActions}
       width={380}
       raiseKey={raiseKey}
       overlays={overlays}
@@ -133,7 +137,10 @@ function VerseText({
   onCreateHighlight,
   onPickSpan,
   headerAction,
+  hideHeader,
 }: {
+  /** The panel header already shows the reference and its actions. */
+  hideHeader?: boolean;
   /** Sits on the same row as the reference label, at its right edge. */
   headerAction?: React.ReactNode;
   verses: BibleVerseRow[] | null;
@@ -159,13 +166,15 @@ function VerseText({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] tracking-[0.06em] text-accent">{reference(verses)}</span>
-        <div className="flex items-center gap-1">
-          <RsvpButton size="sm" title={reference(verses)} html={versesToHtml(verses)} />
-          {headerAction}
+      {!hideHeader && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] tracking-[0.06em] text-accent">{reference(verses)}</span>
+          <div className="flex items-center gap-1">
+            <RsvpButton size="sm" title={reference(verses)} html={versesToHtml(verses)} />
+            {headerAction}
+          </div>
         </div>
-      </div>
+      )}
       <BiblePassageText
         verses={verses}
         highlights={highlights}
@@ -292,7 +301,37 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   if (!visitedTabs.has(studyTab)) setVisitedTabs(new Set(visitedTabs).add(studyTab));
   const tabEnabled = (tab: BibleStudyTab) => open && viewBookOrder !== null && visitedTabs.has(tab);
 
+  // True once the whole chapter replaced the passage; reset whenever another text is read.
+  const [inContext, setInContext] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => setInContext(false));
+  }, [verses]);
+
+  const openContext = useCallback(() => {
+    if (viewBookOrder === null || viewChapter === null) return;
+    const focus = tabSelectedVerse ?? scopeRange?.from ?? null;
+    setDisplayLoading(true);
+    void getBibleChapterVerses(viewBookOrder, viewChapter).then((result) => {
+      if (result.verses) {
+        setDisplayVerses(result.verses);
+        setInContext(true);
+        setDisplayError(null);
+      } else {
+        setDisplayError(result.error ?? "Não foi possível abrir o capítulo.");
+      }
+      setDisplayLoading(false);
+      if (focus !== null) {
+        setTimeout(() => {
+          contentRef.current
+            ?.querySelector(`[data-verse="${focus}"]`)
+            ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        }, 80);
+      }
+    });
+  }, [viewBookOrder, viewChapter, tabSelectedVerse, scopeRange, contentRef]);
+
   const navigateToVerse = useCallback((bookOrder: number, chapter: number, verse: number) => {
+    setInContext(false);
     setOpenAppendixId(null);
     // Jumping to another verse (a cross reference) leaves the passage this was opened on.
     setScopeRange(null);
@@ -450,6 +489,26 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
       </div>
     ) : null;
 
+  const canShowContext = !inContext && (tabSelectedVerse !== null || scopeRange !== null);
+  const panelTitle = displayVerses && displayVerses.length > 0 ? reference(displayVerses) || "Referência bíblica" : "Referência bíblica";
+  const panelActions =
+    !floating && !draft && !shown && displayVerses && displayVerses.length > 0 ? (
+      <div className="flex shrink-0 items-center gap-0.5">
+        <RsvpButton size="sm" title={reference(displayVerses)} html={versesToHtml(displayVerses)} />
+        {canOpenWindow && (
+          <button
+            type="button"
+            onClick={() => useFloatingWindowsStore.getState().openBibleWindow({ verses: displayVerses })}
+            className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            title="Abrir numa janela flutuante, que fica no lugar enquanto você rola o texto"
+            aria-label="Abrir em janela"
+          >
+            <AppWindow className="size-4" />
+          </button>
+        )}
+      </div>
+    ) : undefined;
+
   const windowTitle = displayVerses && displayVerses.length > 0 ? reference(displayVerses) || "Referência bíblica" : "Referência bíblica";
 
   return (
@@ -460,7 +519,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
       <SurfaceShell
         floatingId={floating?.id}
         open={open}
-        title={floating ? windowTitle : draft ? "Nota" : shown ? (shown.note ? "Nota" : "Destaque") : "Referência bíblica"}
+        title={floating ? windowTitle : draft ? "Nota" : shown ? (shown.note ? "Nota" : "Destaque") : panelTitle}
+        headerActions={panelActions}
         onBack={draft ? closeDraft : shown ? closeHighlight : undefined}
         onClose={onClose}
         raiseKey={raiseKey}
@@ -539,21 +599,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
                 if (viewBookOrder !== null) createHighlights(viewBookOrder, spans, colorIndex);
               }}
               onPickSpan={startDraft}
-              headerAction={
-                !floating && canOpenWindow && displayVerses && displayVerses.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      useFloatingWindowsStore.getState().openBibleWindow({ verses: displayVerses })
-                    }
-                    className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                    title="Abrir numa janela flutuante, que fica no lugar enquanto você rola o texto"
-                  >
-                    <AppWindow className="size-3.5" />
-                    Abrir em janela
-                  </button>
-                ) : undefined
-              }
+              hideHeader={!floating}
             />
           )}
 
@@ -565,6 +611,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
               // From one verse of a passage back to the passage; from the passage out to the whole chapter.
+              onOpenContext={canShowContext ? openContext : undefined}
               onClearVerse={() => {
                 if (tabSelectedVerse === null) setScopeRange(null);
                 setTabSelectedVerse(null);
