@@ -216,8 +216,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const [scopeRange, setScopeRange] = useState<VerseRange | null>(verseRangeOf(verses));
   const [studyTab, setStudyTab] = useState<BibleStudyTab>("notas");
   // A floating window shows ONE of: the passage or its study notes.
-  const [windowTab, setWindowTab] = useState<"texto" | "notas">("texto");
-  const selectWindowTab = (next: "texto" | "notas") => {
+  const [windowTab, setWindowTab] = useState<"texto" | "notas" | "guia">("texto");
+  const selectWindowTab = (next: "texto" | "notas" | "guia") => {
     setWindowTab(next);
     // Study data loads per tab (see visitedTabs below), so the shared tab follows the window's.
     if (next !== "texto") setStudyTab(next);
@@ -372,7 +372,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   };
   const { refs, refsLoading, refsTruncated, refsSource, setRefsSource } = useBibleCrossReferences({
     ...studyParams,
-    enabled: tabEnabled("notas"),
+    enabled: tabEnabled("notas") || tabEnabled("guia"),
   });
   // Notas is one tab now (study notes, footnotes and cross references), so it alone enables both hooks.
   const { footnotes, studyNotes, studyLoading } = useBibleFootnotesAndStudyNotes({
@@ -483,7 +483,6 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     </>
   );
 
-  const studyNoteCount = refs.length + studyNotes.length + footnotes.length;
   const windowTabPill = (value: string) =>
     cn(
       "rounded-full",
@@ -492,14 +491,22 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const windowToolbar =
     floating && !covered ? (
       <div>
-        <Tabs value={windowTab} onValueChange={(value) => selectWindowTab(value as "texto" | "notas")}>
+        <Tabs value={windowTab} onValueChange={(value) => selectWindowTab(value as "texto" | "notas" | "guia")}>
           <TabsList className="w-full justify-start gap-1.5 bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:px-3">
             <TabsTrigger value="texto" className={windowTabPill("texto")}>
               Texto
             </TabsTrigger>
             <TabsTrigger value="notas" className={windowTabPill("notas")}>
               Notas
-              {studyNoteCount > 0 && <span className="ml-1 font-mono text-[10px] text-accent">{studyNoteCount}</span>}
+              {studyNotes.length + footnotes.length > 0 && (
+                <span className="ml-1 font-mono text-[10px] text-accent">{studyNotes.length + footnotes.length}</span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="guia" className={windowTabPill("guia")}>
+              Guia
+              {refs.length + researchGuideEntries.length > 0 && (
+                <span className="ml-1 font-mono text-[10px] text-accent">{refs.length + researchGuideEntries.length}</span>
+              )}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -511,6 +518,16 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const panelActions =
     !floating && !draft && !shown && displayVerses && displayVerses.length > 0 ? (
       <div className="flex shrink-0 items-center gap-0.5">
+        {canShowContext && (
+          <button
+            type="button"
+            onClick={context ? closeContext : openContext}
+            title={context ? "Voltar ao versículo" : "Ler o capítulo inteiro deste versículo"}
+            className="mr-0.5 rounded-full bg-secondary px-2.5 py-1 font-mono text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {context ? "versículo" : "contexto"}
+          </button>
+        )}
         <RsvpButton size="sm" title={reference(displayVerses)} html={versesToHtml(displayVerses)} />
         {canOpenWindow && (
           <button
@@ -629,8 +646,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
               // From one verse of a passage back to the passage; from the passage out to the whole chapter.
-              onOpenContext={canShowContext ? (context ? closeContext : openContext) : undefined}
-              contextOpen={context !== null}
+              hideScopeRow={!floating}
               onClearVerse={() => {
                 if (tabSelectedVerse === null) setScopeRange(null);
                 setTabSelectedVerse(null);
