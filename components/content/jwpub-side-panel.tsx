@@ -136,7 +136,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-sidebar md:block"
         >
           <div className="flex h-full flex-col" style={{ width }}>
-            <header className="flex items-center gap-2.5 border-b border-border px-5 py-4">
+            <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-5">
               {(onBack || previousTitle) && (
                 <button
                   type="button"

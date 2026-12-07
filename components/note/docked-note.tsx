@@ -1,12 +1,36 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Maximize2, X } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNoteDockStore } from "@/lib/store/note-dock-store";
 
 const DOCK_WIDTH = 520;
+
+/** Stands in for the framed screen until it has loaded: a header strip, a title and a few paragraphs. */
+function DockSkeleton() {
+  return (
+    <div aria-hidden className="absolute inset-0 z-10 flex flex-col bg-background">
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
+        <Skeleton className="h-7 w-16 rounded-md" />
+        <div className="ml-auto flex gap-2">
+          <Skeleton className="size-7 rounded-md" />
+          <Skeleton className="size-7 rounded-md" />
+          <Skeleton className="size-7 rounded-md" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-3 px-6 pt-8">
+        <Skeleton className="h-8 w-3/4 rounded-md" />
+        <Skeleton className="mb-3 h-3.5 w-28 rounded-md" />
+        {[100, 94, 88, 97, 70, 100, 90, 62].map((w, i) => (
+          <Skeleton key={i} className="h-3.5 rounded-md" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * A second note or publication pinned to the right edge, beside the page being read —
@@ -22,6 +46,7 @@ export function DockedNote() {
   const close = useNoteDockStore((s) => s.close);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const seenEmbedded = useRef(false);
+  const [loadedHref, setLoadedHref] = useState<string | null>(null);
 
   useEffect(() => {
     seenEmbedded.current = false;
@@ -59,8 +84,8 @@ export function DockedNote() {
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-background lg:block"
         >
           <div className="flex h-full flex-col" style={{ width: DOCK_WIDTH }}>
-            <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4">
-              <h2 className="mr-auto min-w-0 truncate font-heading text-[14px]">{item.title}</h2>
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4">
+              <h2 className="mr-auto min-w-0 truncate font-heading text-base">{item.title}</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -84,13 +109,17 @@ export function DockedNote() {
                 <X className="size-4" />
               </button>
             </header>
-            <iframe
-              key={item.href}
-              ref={frameRef}
-              src={`/embed${item.href}`}
-              title={item.title}
-              className="min-h-0 w-full flex-1 border-0"
-            />
+            <div className="relative min-h-0 flex-1">
+              <iframe
+                key={item.href}
+                ref={frameRef}
+                src={`/embed${item.href}`}
+                title={item.title}
+                onLoad={() => setLoadedHref(item.href)}
+                className="size-full border-0"
+              />
+              {loadedHref !== item.href && <DockSkeleton />}
+            </div>
           </div>
         </motion.aside>
       )}
