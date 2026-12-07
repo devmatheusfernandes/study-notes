@@ -19,6 +19,8 @@ interface JwpubSidePanelProps {
   raiseKey?: number;
   /** Small line under the title (e.g. the citation as typed). */
   subtitle?: string | null;
+  /** Small mono line ABOVE the title — a publication reference ("w14 1/5 p. 6") with the article's name as the title. */
+  eyebrow?: string | null;
   /** Icon buttons shown beside the close button. */
   headerActions?: React.ReactNode;
   /** Back button at the left of the header that steps back *inside* this panel (e.g. from a note to the text), ahead of the stack's own back. */
@@ -52,7 +54,7 @@ interface JwpubSidePanelProps {
  * pops the stack. Panels underneath stay mounted at width 0, so going back
  * restores them with their scroll position and loaded content intact.
  */
-export function JwpubSidePanel({ open, title, onClose, children, width = 380, raiseKey, subtitle, headerActions, onBack, overlays }: JwpubSidePanelProps) {
+export function JwpubSidePanel({ open, title, onClose, children, width = 380, raiseKey, subtitle, eyebrow, headerActions, onBack, overlays }: JwpubSidePanelProps) {
   const { isMobile } = useDevice();
   const id = useId();
   // Inside a floating window there is no shared sidebar to join: this panel covers the window's own body.
@@ -80,6 +82,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
             <ChevronLeft className="size-4" />
           </button>
           <div className="mr-auto min-w-0">
+            {eyebrow && <span className="block truncate font-mono text-[10.5px] leading-tight text-muted-foreground">{eyebrow}</span>}
             <span className="block truncate font-heading text-[14px]">{title}</span>
             {subtitle && <span className="block truncate font-mono text-[11px] text-muted-foreground">{subtitle}</span>}
           </div>
@@ -107,6 +110,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
               </button>
             )}
             <div className="mr-auto min-w-0">
+              {eyebrow && <p className="truncate font-mono text-[11px] text-muted-foreground">{eyebrow}</p>}
               <VaultTitle className="font-heading text-base">{title}</VaultTitle>
               {subtitle && <p className="truncate font-mono text-[11px] text-muted-foreground">{subtitle}</p>}
             </div>
@@ -149,6 +153,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
                 </button>
               )}
               <div className="mr-auto min-w-0">
+                {eyebrow && <span className="block truncate font-mono text-[10.5px] leading-tight text-muted-foreground">{eyebrow}</span>}
                 <span className="block truncate font-heading text-base">{title}</span>
                 {subtitle && <span className="block truncate font-mono text-[11px] text-muted-foreground">{subtitle}</span>}
               </div>

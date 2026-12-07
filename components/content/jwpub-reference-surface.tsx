@@ -16,6 +16,26 @@ import { RsvpButton } from "@/components/content/rsvp-button";
 import { SidebarHighlightedHtml } from "./sidebar-highlighted-html";
 import { ReferenceContentSkeleton } from "./reference-surface-skeleton";
 
+/**
+ * The reference and the article name a document opens with, read from its own `<header>`
+ * ("w14 1/5 p. 6" / "Quem pode prever o futuro?") — what the panel header shows instead of the
+ * publication's long name, so the space and the identification are both better used.
+ */
+function documentHeading(html: string | null): { reference: string | null; title: string } | null {
+  if (!html || !html.includes("<header") || typeof DOMParser === "undefined") return null;
+  const header = new DOMParser().parseFromString(html, "text/html").querySelector("header");
+  if (!header) return null;
+  const clean = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const title = clean(header.querySelector("h1, h2"));
+  if (!title) return null;
+  const blocks = [...header.querySelectorAll("p, div, span")]
+    .filter((el) => !el.closest("h1, h2") && !el.querySelector("p, div, h1, h2"))
+    .map(clean)
+    .filter((text) => text && text !== title);
+  const reference = blocks.find((text) => text.length <= 60) ?? null;
+  return { reference: reference ? reference.toLowerCase() : null, title };
+}
+
 export interface JwpubReferenceTarget {
   /** `null` for a shared global publication (Perspicaz etc.) — there's no per-user note to open, so "abrir publicação completa" is hidden. */
   noteId: string | null;
@@ -327,6 +347,8 @@ export function JwpubReferenceSurface({
     return citedRange ? excerptOfChapter(safeHtml, citedRange) : null;
   }, [safeHtml, citedRange, citedPids]);
   const showingExcerpt = excerpt !== null && wholeChapterFor !== target;
+  // The document's own reference + article name take the header's place; its in-body copy is then hidden.
+  const heading = useMemo(() => documentHeading(target ? safeHtml : articleHtml), [target, safeHtml, articleHtml]);
 
   function goToSubheading(pid: string) {
     setWholeChapterFor(target);
@@ -339,8 +361,9 @@ export function JwpubReferenceSurface({
   return (
     <JwpubSidePanel
       open={open}
-      title={target ? `${target.publicationTitle} — ${target.chapterTitle}` : "Referência"}
-      subtitle={target ? target.query : unresolvedQuery}
+      title={heading ? heading.title : target ? `${target.publicationTitle} — ${target.chapterTitle}` : "Referência"}
+      eyebrow={heading ? (heading.reference ?? target?.query ?? unresolvedQuery) : null}
+      subtitle={heading ? null : target ? target.query : unresolvedQuery}
       headerActions={
         <>
           <RsvpButton
@@ -392,7 +415,7 @@ export function JwpubReferenceSurface({
       onClose={onClose}
       raiseKey={raiseKey}
     >
-      <div ref={bodyRef}>
+      <div ref={bodyRef} className={heading ? "[&_header]:hidden" : undefined}>
       <Body
         safeHtml={safeHtml}
         excerpt={excerpt}
