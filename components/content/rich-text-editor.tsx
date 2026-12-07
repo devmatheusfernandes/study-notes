@@ -52,7 +52,11 @@ import {
   Highlighter,
   Eraser,
   X,
+  Link2,
+  Unlink,
+  Check,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { notify } from "@/components/ui/toaster";
 import { uploadNoteImage } from "@/app/(app)/note-images-actions";
@@ -102,6 +106,23 @@ const STRONG_DEBOUNCE_MS = 200;
 // every keystroke there was forcing a full editor transaction/plugin cycle
 // (decorations, onUpdate → getHTML() over the whole doc) for no reason,
 // which is heavy enough on a substantial note to make typing feel frozen.
+// Links are opened with Ctrl/Cmd+click (a plain click just places the caret, so
+// the text stays editable). Only web/mail protocols — never `javascript:`.
+const LINK_OPTIONS = {
+  openOnClick: false,
+  protocols: ["http", "https", "mailto", "tel"],
+  HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
+};
+
+/** Adds https:// when the user typed a bare domain; leaves mailto:/tel:/http(s):// alone. */
+function normalizeLinkHref(raw: string): string {
+  const value = raw.trim();
+  if (!value) return "";
+  if (/^(https?:|mailto:|tel:)/i.test(value)) return value;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return `mailto:${value}`;
+  return `https://${value}`;
+}
+
 function bubbleMenuShouldShow({ state }: { state: { selection: { empty: boolean } } }) {
   return !state.selection.empty;
 }
@@ -253,7 +274,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     () =>
       collabDoc && collabProvider
         ? [
-            StarterKit.configure({ undoRedo: false }),
+            StarterKit.configure({ undoRedo: false, link: LINK_OPTIONS }),
             Collaboration.configure({ document: collabDoc }),
             CollaborationCaret.configure({
               provider: collabProvider,
@@ -263,7 +284,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
               selectionRender: renderRemoteSelection,
             }),
           ]
-        : [StarterKit],
+        : [StarterKit.configure({ link: LINK_OPTIONS })],
     [collabDoc, collabProvider, collabUserName, collabUserColor]
   );
 
@@ -652,6 +673,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
   // The bubble swaps its tools for the six highlight colours (+ remove) rather
   // than growing wider — it has to fit a phone.
   const [showHighlightColors, setShowHighlightColors] = useState(false);
+  // Same idea for links: the bubble swaps its tools for a URL field (Ctrl/Cmd+K).
+  const [linkEditing, setLinkEditing] = useState(false);
+  const [linkValue, setLinkValue] = useState("");
+  const linkInputRef = useRef<HTMLInputElement>(null);
 
   // Find in note. Ctrl/Cmd+Shift+F opens it from anywhere on the note screen
   // (the browser's own Ctrl+F is left alone; it can't see inside collapsed
@@ -706,13 +731,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     editorProps: {
       attributes: {
         class:
-          "min-h-[50vh] w-full flex-1 outline-none text-base leading-relaxed text-foreground/90 [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul[data-type=taskList]]:my-2 [&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:flex [&_ul[data-type=taskList]]:flex-col [&_ul[data-type=taskList]]:gap-0.5 [&_ul[data-type=taskList]]:pl-0 [&_img]:my-2 [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:leading-snug",
+          "min-h-[50vh] w-full flex-1 outline-none text-base leading-relaxed text-foreground/90 [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul[data-type=taskList]]:my-2 [&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:flex [&_ul[data-type=taskList]]:flex-col [&_ul[data-type=taskList]]:gap-0.5 [&_ul[data-type=taskList]]:pl-0 [&_img]:my-2 [&_a[href]]:text-accent [&_a[href]]:underline [&_a[href]]:underline-offset-2 [&_a[href]]:cursor-text [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:leading-snug",
       },
       // Clicking a reference opens it. Handled here rather than with a DOM
       // listener so the caret still lands where the user clicked — the text
       // stays fully editable, the panel is purely additive.
       handleClick: (_view, _pos, event) => {
         const target = event.target as HTMLElement | null;
+        const anchor = target?.closest("a[href]");
+        if (anchor && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          window.open(anchor.getAttribute("href") ?? "", "_blank", "noopener,noreferrer");
+          return true;
+        }
         const element = target?.closest("[data-note-ref]");
         if (!element) return false;
         const reference = referenceFromElement(element);
@@ -745,6 +776,23 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           if (reference) prefetchNoteReference(reference);
           return false; // never handled — hovering must not affect editing
         },
+      },
+      handleKeyDown: (_view, event) => {
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+          const current = editorRef.current;
+          if (!current || !current.isEditable) return false;
+          // A caret inside a link edits that link: select it whole first.
+          if (current.state.selection.empty && current.isActive("link")) {
+            current.chain().extendMarkRange("link").run();
+          }
+          if (current.state.selection.empty) return false;
+          event.preventDefault();
+          setLinkValue((current.getAttributes("link").href as string | undefined) ?? "");
+          setShowHighlightColors(false);
+          setLinkEditing(true);
+          return true;
+        }
+        return false;
       },
       handleDrop: (_view, event) => {
         const file = event.dataTransfer?.files?.[0];
@@ -880,7 +928,33 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (linkEditing) linkInputRef.current?.focus();
+  }, [linkEditing]);
+
+  // The field belongs to one selection: once it collapses, the bubble is gone
+  // and the next one must open on the normal tools again.
+  useEffect(() => {
+    if (!editor) return;
+    const reset = () => {
+      if (editor.state.selection.empty) setLinkEditing(false);
+    };
+    editor.on("selectionUpdate", reset);
+    return () => {
+      editor.off("selectionUpdate", reset);
+    };
+  }, [editor]);
+
   if (!editor) return null;
+
+  function applyLink() {
+    if (!editor) return;
+    const href = normalizeLinkHref(linkValue);
+    const chain = editor.chain().focus().extendMarkRange("link");
+    if (href) chain.setLink({ href }).run();
+    else chain.unsetLink().run();
+    setLinkEditing(false);
+  }
 
   return (
     <div className={cn("relative", className)}>
@@ -897,7 +971,53 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
         shouldShow={bubbleMenuShouldShow}
         className="flex items-center gap-0.5 rounded-full border border-border bg-card p-1 shadow-lg"
       >
-        {showHighlightColors ? (
+        {linkEditing ? (
+          <>
+            <Input
+              ref={linkInputRef}
+              type="text"
+              inputMode="url"
+              value={linkValue}
+              onChange={(e) => setLinkValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyLink();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setLinkEditing(false);
+                  editor.commands.focus();
+                }
+              }}
+              placeholder="Cole ou digite o link"
+              aria-label="Endereço do link"
+              className="h-7 w-52 px-3 text-xs"
+            />
+            <ToolbarButton label="Aplicar link" onClick={applyLink}>
+              <Check className="size-3.5" />
+            </ToolbarButton>
+            {editor.isActive("link") && (
+              <ToolbarButton
+                label="Remover link"
+                onClick={() => {
+                  editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                  setLinkEditing(false);
+                }}
+              >
+                <Unlink className="size-3.5" />
+              </ToolbarButton>
+            )}
+            <ToolbarButton
+              label="Cancelar"
+              onClick={() => {
+                setLinkEditing(false);
+                editor.commands.focus();
+              }}
+            >
+              <X className="size-3.5" />
+            </ToolbarButton>
+          </>
+        ) : showHighlightColors ? (
           <>
             {Object.entries(JWLIBRARY_HIGHLIGHT_COLORS).map(([index, { hex }]) => (
               <HighlightSwatch
@@ -991,6 +1111,16 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           onClick={() => setShowHighlightColors(true)}
         >
           <Highlighter className="size-3.5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Link (Ctrl+K)"
+          active={editor.isActive("link")}
+          onClick={() => {
+            setLinkValue((editor.getAttributes("link").href as string | undefined) ?? "");
+            setLinkEditing(true);
+          }}
+        >
+          <Link2 className="size-3.5" />
         </ToolbarButton>
           </>
         )}
