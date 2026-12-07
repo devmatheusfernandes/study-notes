@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { Checkbox } from "@/components/ui/checkbox";
-import { SyncStatusIndicator, type SyncStatus } from "./sync-status";
+import type { SyncStatus } from "./sync-status";
 import { parseNotePreview, type MatchSnippet } from "@/lib/note-preview";
 import { TagDot, TagPill } from "./tag-pill";
 import { ProcessingShimmer, UploadWaveProgress } from "./upload-progress-indicators";
@@ -614,18 +614,18 @@ export function NoteCard({
         )}
 
         {snippetNode && (
-          <span className="line-clamp-3 text-[12.5px] leading-relaxed text-muted-foreground text-pretty">
+          <span className="line-clamp-[10] text-[12.5px] leading-relaxed text-muted-foreground text-pretty">
             {snippetNode}
           </span>
         )}
         {!snippetNode && !checklist && previewHtml && (
           <span
-            className="line-clamp-3 text-[12.5px] leading-relaxed text-muted-foreground text-pretty"
+            className="line-clamp-[10] text-[12.5px] leading-relaxed text-muted-foreground text-pretty"
             dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}
         {!snippetNode && !checklist && plainText && (
-          <span className="line-clamp-3 text-[12.5px] leading-relaxed text-muted-foreground text-pretty">
+          <span className="line-clamp-[10] text-[12.5px] leading-relaxed text-muted-foreground text-pretty">
             {plainText}
           </span>
         )}
@@ -682,7 +682,6 @@ export function NoteCard({
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground/70">
         <span>{meta}</span>
-        {syncStatus && <SyncStatusIndicator status={syncStatus} />}
       </div>
       {confirmDialog}
     </div>

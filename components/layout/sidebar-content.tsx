@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { SIDEBAR_NAV_ITEMS } from "./sidebar-nav-items";
 import { usePendingSyncCount } from "@/lib/store/notes-store";
 import { useFolderViewStore } from "@/lib/store/folder-view-store";
-import { useDeviceStore } from "@/hooks/ui/use-device";
+import { useDeviceStore, useIsMobile } from "@/hooks/ui/use-device";
 import { ChatList } from "@/components/chat/chat-list";
 import { InstallNudgeCard } from "./install-nudge-card";
 import { UpdateNudgeCard } from "./update-nudge-card";
@@ -90,7 +90,9 @@ function RecentOpened({ onNavigate }: { onNavigate?: () => void }) {
   const dock = useNoteDockStore((s) => s.dock);
   const dockedId = useNoteDockStore((s) => s.item?.id);
   const pathname = usePathname();
-  const recent = entries.filter((e) => !hidden.has(e.id)).slice(0, 3);
+  const isMobile = useIsMobile();
+  // One entry on phones — three pushed the trash and settings links off screen.
+  const recent = entries.filter((e) => !hidden.has(e.id)).slice(0, isMobile ? 1 : 3);
   if (recent.length === 0) return null;
 
   return (
@@ -151,6 +153,7 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
   const pathname = usePathname();
   const pendingCount = usePendingSyncCount();
   const isOnline = useDeviceStore((s) => s.isOnline);
+  const isMobile = useIsMobile();
 
   const toggleButton = onToggleCollapse && (
     <Tooltip>
@@ -218,7 +221,7 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
             <span className="px-1 font-mono text-[9.5px] font-medium tracking-[0.09em] text-muted-foreground">
               CONVERSAS RECENTES
             </span>
-            <ChatList compact maxItems={3} onNavigate={onNavigate} />
+            <ChatList compact maxItems={isMobile ? 1 : 3} onNavigate={onNavigate} />
           </div>
         )}
 
