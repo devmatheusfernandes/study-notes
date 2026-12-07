@@ -83,9 +83,9 @@ export function DockedNote() {
           transition={{ type: "spring", stiffness: 320, damping: 34 }}
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-background lg:block"
         >
-          <div className="flex h-full flex-col" style={{ width: DOCK_WIDTH }}>
-            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4">
-              <h2 className="mr-auto min-w-0 truncate font-heading text-base">{item.title}</h2>
+          <div className="flex h-full" style={{ width: DOCK_WIDTH }}>
+            {/* A slim rail instead of a header: the framed screen brings its own header (Voltar closes the dock). */}
+            <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-3">
               <button
                 type="button"
                 onClick={() => {
@@ -95,7 +95,7 @@ export function DockedNote() {
                 }}
                 aria-label="Abrir em tela cheia"
                 title="Abrir em tela cheia"
-                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
               >
                 <Maximize2 className="size-4" />
               </button>
@@ -104,11 +104,11 @@ export function DockedNote() {
                 onClick={close}
                 aria-label="Fechar"
                 title="Fechar"
-                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
               >
                 <X className="size-4" />
               </button>
-            </header>
+            </div>
             <div className="relative min-h-0 flex-1">
               <iframe
                 key={item.href}
