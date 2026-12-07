@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useDockEmbedded } from "@/hooks/use-dock-embedded";
 import { AnimatePresence, motion } from "framer-motion";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { ArrowLeft, ChevronLeft, ChevronRight, List, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
@@ -84,6 +85,7 @@ export function JwpubReader({
   initialDocParam,
 }: JwpubReaderProps) {
   const router = useRouter();
+  const dock = useDockEmbedded();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const notes = useNotesStore((s) => s.notes);
@@ -869,11 +871,11 @@ export function JwpubReader({
           <Button
             variant="ghost"
             size="sm"
-            leftIcon={<ArrowLeft />}
-            onClick={() => router.push(notesListHref(note?.folderId))}
+            leftIcon={dock.embedded ? <X /> : <ArrowLeft />}
+            onClick={() => (dock.embedded ? dock.closeDock() : router.push(notesListHref(note?.folderId)))}
             className="max-sm:px-2"
           >
-            <span className="hidden sm:inline">Voltar</span>
+            <span className={dock.embedded ? undefined : "hidden sm:inline"}>{dock.embedded ? "Fechar" : "Voltar"}</span>
           </Button>
 
           <div className="mx-2 flex min-w-0 flex-1 flex-col">

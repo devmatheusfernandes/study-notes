@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Maximize2, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNoteDockStore } from "@/lib/store/note-dock-store";
 
@@ -41,7 +39,6 @@ function DockSkeleton() {
  * Desktop only (`lg`).
  */
 export function DockedNote() {
-  const router = useRouter();
   const item = useNoteDockStore((s) => s.item);
   const close = useNoteDockStore((s) => s.close);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -83,32 +80,7 @@ export function DockedNote() {
           transition={{ type: "spring", stiffness: 320, damping: 34 }}
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-background lg:block"
         >
-          <div className="flex h-full" style={{ width: DOCK_WIDTH }}>
-            {/* A slim rail instead of a header: the framed screen brings its own header (Voltar closes the dock). */}
-            <div className="flex w-9 shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  const href = item.href;
-                  close();
-                  router.push(href);
-                }}
-                aria-label="Abrir em tela cheia"
-                title="Abrir em tela cheia"
-                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-              >
-                <Maximize2 className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={close}
-                aria-label="Fechar"
-                title="Fechar"
-                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+          <div className="flex h-full flex-col" style={{ width: DOCK_WIDTH }}>
             <div className="relative min-h-0 flex-1">
               <iframe
                 key={item.href}

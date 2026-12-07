@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useDockEmbedded } from "@/hooks/use-dock-embedded";
 import { motion } from "framer-motion";
-import { ArrowLeft, AudioLines, ImagePlus, ListTree, Lock, Maximize2, Minimize2, PenLine, Search, Users } from "lucide-react";
+import { ArrowLeft, AudioLines, ImagePlus, ListTree, Lock, Maximize2, Minimize2, PenLine, Search, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/toaster";
@@ -102,6 +103,7 @@ interface NoteEditorProps {
 
 export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: NoteEditorProps) {
   const router = useRouter();
+  const dock = useDockEmbedded();
   const hydrated = useHydrated();
   // Read client-side (not as server searchParams) so /notes/new stays a
   // static shell — see the comment on that page.
@@ -831,11 +833,11 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
             <Button
               variant="ghost"
               size="sm"
-              leftIcon={<ArrowLeft />}
+              leftIcon={dock.embedded ? <X /> : <ArrowLeft />}
               onClick={() => void leaveNote()}
               className={cn("shrink-0", penMode && "max-sm:px-2")}
             >
-              <span className={cn(penMode && "max-sm:hidden")}>Voltar</span>
+              <span className={cn(penMode && "max-sm:hidden")}>{dock.embedded ? "Fechar" : "Voltar"}</span>
             </Button>
 
             {penMode && (

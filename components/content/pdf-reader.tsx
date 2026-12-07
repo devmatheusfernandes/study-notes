@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useDockEmbedded } from "@/hooks/use-dock-embedded";
 import { motion } from "framer-motion";
-import { ArrowLeft, FileText, Maximize2, Minimize2, PenLine, RefreshCw } from "lucide-react";
+import { ArrowLeft, FileText, Maximize2, Minimize2, PenLine, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ interface PdfReaderProps {
 
 export function PdfReader({ noteId, initialNote, initialDrawing }: PdfReaderProps) {
   const router = useRouter();
+  const dock = useDockEmbedded();
   const searchParams = useSearchParams();
   const notes = useNotesStore((s) => s.notes);
   const storeNote = notes.find((n) => n.id === noteId);
@@ -234,11 +236,11 @@ export function PdfReader({ noteId, initialNote, initialDrawing }: PdfReaderProp
           <Button
             variant="ghost"
             size="sm"
-            leftIcon={<ArrowLeft />}
-            onClick={() => router.push(notesListHref(storeNote?.folderId))}
+            leftIcon={dock.embedded ? <X /> : <ArrowLeft />}
+            onClick={() => (dock.embedded ? dock.closeDock() : router.push(notesListHref(storeNote?.folderId)))}
             className="max-sm:px-2"
           >
-            <span className="hidden sm:inline">Voltar</span>
+            <span className={dock.embedded ? undefined : "hidden sm:inline"}>{dock.embedded ? "Fechar" : "Voltar"}</span>
           </Button>
 
           <div className="mx-2 flex min-w-0 flex-1 items-center gap-2">
