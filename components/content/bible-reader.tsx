@@ -742,27 +742,22 @@ export function BibleReader({
             highlightText={openHighlight?.text}
             onNoteSaved={(n) =>
               setHighlights((prev) =>
-                prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+                prev.map((h) => (h.id === shown.id ? { ...h, note: { id: n.id, title: n.title, content: n.content } } : h))
               )}
-            onAddNote={() =>
-              setPendingNoteLocation({
-                blockType: 2,
-                blockIdentifier: shown.verse,
-                location: {
-                  bookNumber: bookOrder,
-                  chapterNumber: chapter,
-                  keySymbol: "nwtsty", // see the comment on the identical field above
-                  mepsLanguage: null,
-                  issueTagNumber: null,
-                  mepsDocumentId: null,
-                  track: null,
-                  locationType: 0,
-                },
-                label: `${currentBook?.book ?? ""} ${chapter}:${shown.verse}`,
-                existingUserMarkId: shown.id,
-                initialColorIndex: shown.colorIndex,
-              })
-            }
+            anchor={{
+              blockType: 2,
+              blockIdentifier: shown.verse,
+              location: {
+                bookNumber: bookOrder,
+                chapterNumber: chapter,
+                keySymbol: "nwtsty", // see the comment on the identical field above
+                mepsLanguage: null,
+                issueTagNumber: null,
+                mepsDocumentId: null,
+                track: null,
+                locationType: 0,
+              },
+            }}
             onColorChanged={(colorIndex) =>
               setHighlights((prev) => prev.map((h) => (h.id === shown.id ? { ...h, colorIndex } : h)))
             }

@@ -770,28 +770,22 @@ export function JwpubReader({
   // "Adicionar nota" inside the note-less highlight panel — opens the full
   // editor vault attached to that highlight's existing UserMark (see
   // JwlibraryNoteEditorVault's existingUserMarkId).
-  const handleAddNoteToHighlight = useCallback(() => {
-    if (!highlightMark) return;
-    setPendingNoteLocation({
-      blockType: 1,
-      blockIdentifier: Number(highlightMark.pid),
-      location: {
-        bookNumber: null,
-        chapterNumber: null,
-        keySymbol: publication.symbol,
-        mepsLanguage: publication.mepsLanguageIndex,
-        issueTagNumber: publication.issueTagNumber,
-        mepsDocumentId: activeChapter?.mepsDocumentId ?? null,
-        track: null,
-        locationType: 0,
-      },
-      label: `${publication.title} — ${activeChapter?.title ?? ""}`,
-      existingUserMarkId: highlightMark.id,
-      initialColorIndex: highlightMark.colorIndex,
-      selectedText: highlightMark.text,
-    });
-    setHighlightMark(null);
-  }, [highlightMark, publication, activeChapter]);
+  const highlightAnchor = highlightMark
+    ? {
+        blockType: 1,
+        blockIdentifier: Number(highlightMark.pid),
+        location: {
+          bookNumber: null,
+          chapterNumber: null,
+          keySymbol: publication.symbol,
+          mepsLanguage: publication.mepsLanguageIndex,
+          issueTagNumber: publication.issueTagNumber,
+          mepsDocumentId: activeChapter?.mepsDocumentId ?? null,
+          track: null,
+          locationType: 0,
+        },
+      }
+    : undefined;
 
   /** Recovery path: re-download the original from Storage (or, for a publication too big to have been stored, ask for the file again) and parse it again. */
   async function reprocess() {
@@ -1161,8 +1155,8 @@ export function JwpubReader({
       <JwlibraryHighlightNotePanel
         open={(highlightNote !== null || highlightMark !== null) && !highlightEditMode}
         note={highlightNote}
-        highlightId={highlightMark?.id}
-        colorIndex={highlightMark?.colorIndex}
+        highlightId={highlightMark?.id ?? highlightNote?.userMarkId}
+        colorIndex={highlightMark?.colorIndex ?? highlightNote?.colorIndex}
         highlightText={highlightMark?.text}
         onClose={() => {
           setHighlightNote(null);
@@ -1171,9 +1165,13 @@ export function JwpubReader({
         raiseKey={raised.highlight}
         onNoteSaved={(n) =>
           setHighlights((prev) =>
-            prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+            prev.map((h) =>
+              h.note?.id === n.id || (highlightMark && h.id === highlightMark.id)
+                ? { ...h, note: { id: n.id, title: n.title, content: n.content } }
+                : h
+            )
           )}
-        onAddNote={handleAddNoteToHighlight}
+        anchor={highlightAnchor}
         onColorChanged={(colorIndex) => {
           // Local patch, no refetch — instant, matching the optimistic
           // creation flow above. highlightMark's own colorIndex is kept in

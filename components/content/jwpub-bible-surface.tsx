@@ -550,28 +550,26 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               colorIndex={shown.colorIndex}
               highlightText={openHighlight?.text}
               onNoteSaved={(n) =>
-                patch(shown.id, (h) => (h.note ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+                patch(shown.id, (h) => ({ ...h, note: { id: n.id, title: n.title, content: n.content } }))
               }
-              onAddNote={() => {
-                if (viewBookOrder === null) return;
-                setPendingNoteLocation({
-                  blockType: 2,
-                  blockIdentifier: shown.verse,
-                  location: {
-                    bookNumber: viewBookOrder,
-                    chapterNumber: shown.chapter,
-                    keySymbol: "nwtsty",
-                    mepsLanguage: null,
-                    issueTagNumber: null,
-                    mepsDocumentId: null,
-                    track: null,
-                    locationType: 0,
-                  },
-                  label: `${viewBookName} ${shown.chapter}:${shown.verse}`,
-                  existingUserMarkId: shown.id,
-                  initialColorIndex: shown.colorIndex,
-                });
-              }}
+              anchor={
+                viewBookOrder === null
+                  ? undefined
+                  : {
+                      blockType: 2,
+                      blockIdentifier: shown.verse,
+                      location: {
+                        bookNumber: viewBookOrder,
+                        chapterNumber: shown.chapter,
+                        keySymbol: "nwtsty",
+                        mepsLanguage: null,
+                        issueTagNumber: null,
+                        mepsDocumentId: null,
+                        track: null,
+                        locationType: 0,
+                      },
+                    }
+              }
               onColorChanged={(colorIndex) => patch(shown.id, (h) => ({ ...h, colorIndex }))}
               onDeleted={() => {
                 // Deleting a note leaves its highlight; a note with no highlight goes entirely.

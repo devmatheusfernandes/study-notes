@@ -24,6 +24,10 @@ interface InlineHighlightNoteProps {
   onSaved: (note: { id: string; title: string; content: string }, created?: { userMarkId?: string }) => void;
   /** Starting title for a new note — the selected text. Left untouched with no text written, it creates nothing. */
   defaultTitle?: string;
+  /** Borderless title (no underline) — for a note shown as a card, where the card is the field. */
+  plain?: boolean;
+  /** Focus the title as soon as it mounts. */
+  autoFocusTitle?: boolean;
 }
 
 /**
@@ -32,7 +36,14 @@ interface InlineHighlightNoteProps {
  * the one being read. Autosaves like JwlibraryNoteEditorVault and flushes
  * whatever is pending when it goes away.
  */
-export function InlineHighlightNote({ note, createInput, onSaved, defaultTitle = "" }: InlineHighlightNoteProps) {
+export function InlineHighlightNote({
+  note,
+  createInput,
+  onSaved,
+  defaultTitle = "",
+  plain = false,
+  autoFocusTitle = false,
+}: InlineHighlightNoteProps) {
   const [title, setTitle] = useState(note?.title ?? defaultTitle);
   const [content, setContent] = useState(note?.content ?? "");
 
@@ -72,19 +83,30 @@ export function InlineHighlightNote({ note, createInput, onSaved, defaultTitle =
 
   return (
     <div className="flex flex-col gap-2">
-      <Input
-        variant="underline"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="Título"
-        aria-label="Título da nota"
-        className="font-heading text-[15px]"
-      />
+      {plain ? (
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Título"
+          aria-label="Título da nota"
+          autoFocus={autoFocusTitle}
+          className="w-full bg-transparent font-heading text-[15px] outline-none placeholder:text-muted-foreground/70"
+        />
+      ) : (
+        <Input
+          variant="underline"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Título"
+          aria-label="Título da nota"
+          className="font-heading text-[15px]"
+        />
+      )}
       <RichTextEditor
         content={content}
         onChange={setContent}
         placeholder="Escreva sua nota…"
-        className="text-[13.5px] [&_.ProseMirror]:min-h-40 [&_.ProseMirror]:text-[13.5px]"
+        className={plain ? "text-[13.5px] [&_.ProseMirror]:min-h-12 [&_.ProseMirror]:text-[13.5px]" : "text-[13.5px] [&_.ProseMirror]:min-h-40 [&_.ProseMirror]:text-[13.5px]"}
       />
     </div>
   );

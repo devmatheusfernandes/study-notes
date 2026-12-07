@@ -409,28 +409,23 @@ export function SidebarHighlightedHtml({
               highlightText={view.text}
               onNoteSaved={(n) =>
                 patchVerseHighlight(verseMark.id, (h) =>
-                  h.note ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h
+                  ({ ...h, note: { id: n.id, title: n.title, content: n.content } })
                 )
               }
-              onAddNote={() =>
-                setVerseNoteLocation({
-                  blockType: 2,
-                  blockIdentifier: verseMark.verse,
-                  location: {
-                    bookNumber: view.verses[0].bookOrder,
-                    chapterNumber: verseMark.chapter,
-                    keySymbol: "nwtsty",
-                    mepsLanguage: null,
-                    issueTagNumber: null,
-                    mepsDocumentId: null,
-                    track: null,
-                    locationType: 0,
-                  },
-                  label: `${view.verses[0].book} ${verseMark.chapter}:${verseMark.verse}`,
-                  existingUserMarkId: verseMark.id,
-                  initialColorIndex: verseMark.colorIndex,
-                })
-              }
+              anchor={{
+                blockType: 2,
+                blockIdentifier: verseMark.verse,
+                location: {
+                  bookNumber: view.verses[0].bookOrder,
+                  chapterNumber: verseMark.chapter,
+                  keySymbol: "nwtsty",
+                  mepsLanguage: null,
+                  issueTagNumber: null,
+                  mepsDocumentId: null,
+                  track: null,
+                  locationType: 0,
+                },
+              }}
               onColorChanged={(colorIndex) => patchVerseHighlight(verseMark.id, (h) => ({ ...h, colorIndex }))}
               onDeleted={() => {
                 patchVerseHighlight(verseMark.id, (h) =>

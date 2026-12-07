@@ -116,27 +116,18 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
     }
   }, []);
 
-  const handleAddNoteToHighlight = useCallback(() => {
-    if (!highlightMark || !location) return;
-    setPendingNoteLocation({
-      blockType: 1,
-      blockIdentifier: Number(highlightMark.pid),
-      location,
-      label,
-      existingUserMarkId: highlightMark.id,
-      initialColorIndex: highlightMark.colorIndex,
-      selectedText: highlightMark.text,
-    });
-    setHighlightMark(null);
-  }, [highlightMark, location, label]);
+  const highlightAnchor =
+    highlightMark && location
+      ? { blockType: 1, blockIdentifier: Number(highlightMark.pid), location }
+      : undefined;
 
   const panels = (
     <>
       <JwlibraryHighlightNotePanel
         open={(highlightNote !== null || highlightMark !== null) && !highlightEditMode}
         note={highlightNote}
-        highlightId={highlightMark?.id}
-        colorIndex={highlightMark?.colorIndex}
+        highlightId={highlightMark?.id ?? highlightNote?.userMarkId}
+        colorIndex={highlightMark?.colorIndex ?? highlightNote?.colorIndex}
         highlightText={highlightMark?.text}
         onClose={() => {
           setHighlightNote(null);
@@ -145,9 +136,13 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
         raiseKey={raiseKey}
         onNoteSaved={(n) =>
           setHighlights((prev) =>
-            prev.map((h) => (h.note?.id === n.id ? { ...h, note: { ...h.note, title: n.title, content: n.content } } : h))
+            prev.map((h) =>
+              h.note?.id === n.id || (highlightMark && h.id === highlightMark.id)
+                ? { ...h, note: { id: n.id, title: n.title, content: n.content } }
+                : h
+            )
           )}
-        onAddNote={handleAddNoteToHighlight}
+        anchor={highlightAnchor}
         onColorChanged={(colorIndex) => {
           const id = highlightMark?.id;
           setHighlightMark((prev) => (prev ? { ...prev, colorIndex } : prev));
