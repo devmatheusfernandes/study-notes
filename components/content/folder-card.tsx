@@ -113,7 +113,7 @@ export function FolderCard({
       className={`relative cursor-pointer flex items-center gap-3 rounded-3xl p-4 text-left transition-all duration-200 ${
         isDragOver
           ? "bg-accent/20 ring-2 ring-accent scale-[1.02] shadow-lg"
-          : "bg-card hover:bg-secondary"
+          : "bg-primary/10 hover:bg-primary/15"
       }`}
       onDragEnter={(e) => {
         if (!isDraggable(e)) return;
@@ -166,7 +166,7 @@ export function FolderCard({
     >
       <span
         className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
-          isDragOver ? "bg-accent text-accent-foreground" : "bg-primary/20 text-accent"
+          isDragOver ? "bg-accent text-accent-foreground" : "bg-background/70 text-accent"
         }`}
       >
         {isDragOver ? <Upload className="size-[18px] animate-bounce" /> : <Folder className="size-[18px]" />}
@@ -210,7 +210,7 @@ export function FolderCard({
           <button
             type="button"
             aria-label={`Mais opções para ${name}`}
-            className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+            className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground"
           >
             <MoreHorizontal className="size-4" />
           </button>
