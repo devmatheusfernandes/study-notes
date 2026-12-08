@@ -88,6 +88,14 @@ export function parseGuideCitations(
   return items;
 }
 
+/** The excerpt's own opening words — what tells apart several citations of the same article. */
+function excerptSnippet(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("img, sup, .fn, .pageNum").forEach((el) => el.remove());
+  const text = clean(doc.body.textContent);
+  return text.length > 120 ? `${text.slice(0, 120).replace(/\s+\S*$/, "")}…` : text;
+}
+
 function firstImageSrc(html: string): string | null {
   return /<img[^>]+src="([^"]+)"/.exec(html)?.[1] ?? null;
 }
@@ -125,10 +133,11 @@ function CitationRow({
 
   const filled = useExtractImages(visible && item.extract ? item.extract.html : "", item.extract?.refMepsDocumentId ?? null);
   const thumb = item.extract ? firstImageSrc(filled) : null;
-  const subtitle =
-    item.publication && item.publication !== item.title
-      ? item.publication
-      : (captionPart(item.extract?.caption ?? null, "eloc") ?? "");
+  // Where in the article it is ("par. 4", "pp. 5-6"), joined to the publication unless it already says so.
+  const location = captionPart(item.extract?.caption ?? null, "eloc");
+  const publication = item.publication && item.publication !== item.title ? item.publication : "";
+  const subtitle = [publication, location && !publication.includes(location) ? location : ""].filter(Boolean).join(" · ");
+  const snippet = useMemo(() => (item.extract ? excerptSnippet(item.extract.html) : ""), [item.extract]);
 
   return (
     <button
@@ -148,6 +157,7 @@ function CitationRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="line-clamp-2 text-[13.5px] leading-snug text-accent group-hover:underline">{item.title}</span>
         {subtitle && <span className="line-clamp-1 text-[12px] text-muted-foreground">{subtitle}</span>}
+        {snippet && <span className="line-clamp-2 text-[11.5px] leading-snug text-muted-foreground/80">{snippet}</span>}
       </span>
     </button>
   );
