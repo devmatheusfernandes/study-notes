@@ -29,16 +29,10 @@ import { JwpubReferenceSurface } from "./jwpub-reference-surface";
 import { JwpubExtractSurface } from "./jwpub-extract-surface";
 import { BibleStudyTabs, type BibleStudyTab } from "./bible-study-panel";
 import { BiblePassageText, type BiblePassageSpan } from "./bible-passage-text";
-import { BibleNoteDraft } from "./bible-note-draft";
 import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { Button } from "@/components/ui/button";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
-import {
-  JwlibraryNoteEditorVault,
-  type EditableJwlibraryNote,
-  type PrefilledJwlibraryLocation,
-} from "./jwlibrary-note-editor-vault";
 import { BibleVerseSkeleton } from "./reference-surface-skeleton";
 
 /** The Bible's 66 books never change within a session — see the effect that fills this for why it isn't just component state. */
@@ -218,7 +212,6 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const {
     highlights,
     patch,
-    refresh: refreshHighlights,
     upsert,
     createHighlights,
   } = useBiblePassageHighlights(displayVerses);
@@ -226,8 +219,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const [draft, setDraft] = useState<{ span: BiblePassageSpan; text: string } | null>(null);
   const { ref: contentRef, save: saveScroll, restore: restoreScroll } = useKeepScroll<HTMLDivElement>();
   const [openAppendixId, setOpenAppendixId] = useState<number | null>(null);
-  const [editingNote, setEditingNote] = useState<EditableJwlibraryNote | null>(null);
-  const [pendingNoteLocation, setPendingNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
+  // The note the open draft has created so far, to delete it from the panel.
+  const [draftNoteId, setDraftNoteId] = useState<string | null>(null);
 
   // Mirrors the parent's own fetch (a new reference clicked in the
   // publication/note) into local state — this effect never fires from an
@@ -425,6 +418,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   const startDraft = useCallback(
     (span: BiblePassageSpan, text: string) => {
       saveScroll();
+      setDraftNoteId(null);
       setDraft({ span, text });
     },
     [saveScroll]
@@ -528,11 +522,40 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
                 Voltar ao texto
               </Button>
             )}
-            <BibleNoteDraft
-              bookOrder={viewBookOrder}
-              span={draft.span}
-              text={draft.text}
-              onSaved={(highlight) => upsert(viewBookOrder, highlight)}
+            <JwlibraryHighlightDetail
+              note={null}
+              highlightId={null}
+              highlightText={draft.text}
+              anchor={{
+                blockType: 2,
+                blockIdentifier: draft.span.verse,
+                location: {
+                  bookNumber: viewBookOrder,
+                  chapterNumber: draft.span.chapter,
+                  keySymbol: "nwtsty",
+                  mepsLanguage: null,
+                  issueTagNumber: null,
+                  mepsDocumentId: null,
+                  track: null,
+                  locationType: 0,
+                },
+              }}
+              onNoteSaved={(note) => {
+                setDraftNoteId(note.id);
+                upsert(viewBookOrder, {
+                  id: `note:${note.id}`,
+                  chapter: draft.span.chapter,
+                  verse: draft.span.verse,
+                  colorIndex: null,
+                  startToken: draft.span.start,
+                  endToken: draft.span.end,
+                  note,
+                });
+              }}
+              onDeleted={() => {
+                if (draftNoteId) patch(`note:${draftNoteId}`, () => null);
+                closeDraft();
+              }}
             />
           </div>
         )}
@@ -636,24 +659,6 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
           )}
         </div>
       </SurfaceShell>
-
-      <JwlibraryNoteEditorVault
-        open={editingNote !== null || pendingNoteLocation !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setEditingNote(null);
-            setPendingNoteLocation(null);
-          }
-        }}
-        note={editingNote}
-        prefilledLocation={pendingNoteLocation}
-        onSaved={() => {
-          refreshHighlights();
-          setEditingNote(null);
-          setPendingNoteLocation(null);
-        }}
-        onHighlightColorChanged={(userMarkId, colorIndex) => patch(userMarkId, (h) => ({ ...h, colorIndex }))}
-      />
     </>
   );
 }

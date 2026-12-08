@@ -48,7 +48,6 @@ import { JwpubBibleSurface } from "./jwpub-bible-surface";
 import { JwpubReferenceSurface, type JwpubReferenceTarget } from "./jwpub-reference-surface";
 import { JwpubExtractSurface } from "./jwpub-extract-surface";
 import {
-  JwlibraryNoteEditorVault,
   type PrefilledJwlibraryLocation,
   type EditableJwlibraryNote,
 } from "./jwlibrary-note-editor-vault";
@@ -302,7 +301,8 @@ export function JwpubReader({
   // (JwlibraryHighlightNotePanel); tapping "Editar" inside it sets
   // highlightEditMode, promoting the same note into the full editor vault.
   const [highlightNote, setHighlightNote] = useState<EditableJwlibraryNote | null>(null);
-  const [highlightEditMode, setHighlightEditMode] = useState(false);
+  // Id of the note a "new note" draft has created so far (for deleting it from the panel).
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   // Clicking a highlight with NO note (a "destaque puro") opens the same
   // panel in its note-less mode (recolor/add note/delete) instead.
   const [highlightMark, setHighlightMark] = useState<(ParagraphHighlight & { text?: string }) | null>(null);
@@ -773,10 +773,10 @@ export function JwpubReader({
   // "Adicionar nota" inside the note-less highlight panel — opens the full
   // editor vault attached to that highlight's existing UserMark (see
   // JwlibraryNoteEditorVault's existingUserMarkId).
-  const highlightAnchor = highlightMark
+  const highlightAnchor = highlightMark || pendingNoteLocation
     ? {
         blockType: 1,
-        blockIdentifier: Number(highlightMark.pid),
+        blockIdentifier: Number(highlightMark?.pid ?? pendingNoteLocation?.blockIdentifier),
         location: {
           bookNumber: null,
           chapterNumber: null,
@@ -1156,24 +1156,48 @@ export function JwpubReader({
       <JwpubReferenceSurface {...sourceSurfaceProps} />
 
       <JwlibraryHighlightNotePanel
-        open={(highlightNote !== null || highlightMark !== null) && !highlightEditMode}
+        open={highlightNote !== null || highlightMark !== null || pendingNoteLocation !== null}
         note={highlightNote}
         highlightId={highlightMark?.id ?? highlightNote?.userMarkId}
         colorIndex={highlightMark?.colorIndex ?? highlightNote?.colorIndex}
-        highlightText={highlightMark?.text}
+        highlightText={highlightMark?.text ?? pendingNoteLocation?.selectedText}
         onClose={() => {
           setHighlightNote(null);
           setHighlightMark(null);
+          setPendingNoteLocation(null);
+          setPendingNoteId(null);
         }}
         raiseKey={raised.highlight}
-        onNoteSaved={(n) =>
+        onNoteSaved={(n) => {
+          const pending = pendingNoteLocation;
+          if (pending && !highlightNote && !highlightMark) {
+            setPendingNoteId(n.id);
+            const note = { id: n.id, title: n.title, content: n.content };
+            setHighlights((prev) =>
+              prev.some((h) => h.note?.id === n.id)
+                ? prev.map((h) => (h.note?.id === n.id ? { ...h, note } : h))
+                : [
+                    ...prev,
+                    {
+                      id: `note:${n.id}`,
+                      pid: String(pending.blockIdentifier),
+                      colorIndex: null,
+                      startToken: pending.tokenRange?.start ?? null,
+                      endToken: pending.tokenRange?.end ?? null,
+                      note,
+                    },
+                  ]
+            );
+            return;
+          }
           setHighlights((prev) =>
             prev.map((h) =>
               h.note?.id === n.id || (highlightMark && h.id === highlightMark.id)
                 ? { ...h, note: { id: n.id, title: n.title, content: n.content } }
                 : h
             )
-          )}
+          );
+        }}
         anchor={highlightAnchor}
         onColorChanged={(colorIndex) => {
           // Local patch, no refetch — instant, matching the optimistic
@@ -1186,7 +1210,7 @@ export function JwpubReader({
         onDeleted={() => {
           // Patched in place rather than refetched: the delete is still in the
           // outbox, so the server would hand the deleted entry straight back.
-          const noteId = highlightNote?.id;
+          const noteId = highlightNote?.id ?? pendingNoteId;
           const markId = highlightMark?.id;
           setHighlights((prev) =>
             noteId
@@ -1195,23 +1219,8 @@ export function JwpubReader({
           );
           setHighlightNote(null);
           setHighlightMark(null);
-        }}
-      />
-
-      <JwlibraryNoteEditorVault
-        open={pendingNoteLocation !== null || (highlightNote !== null && highlightEditMode)}
-        onOpenChange={(next) => {
-          if (!next) {
-            setPendingNoteLocation(null);
-            setHighlightNote(null);
-            setHighlightEditMode(false);
-          }
-        }}
-        note={highlightEditMode ? highlightNote : null}
-        prefilledLocation={pendingNoteLocation}
-        onSaved={refreshHighlights}
-        onHighlightColorChanged={(userMarkId, colorIndex) => {
-          setHighlights((prev) => prev.map((h) => (h.id === userMarkId ? { ...h, colorIndex } : h)));
+          setPendingNoteLocation(null);
+          setPendingNoteId(null);
         }}
       />
     </div>

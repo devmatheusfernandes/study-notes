@@ -7,11 +7,7 @@ import type { HighlightClick } from "@/lib/jwlibrary/draw-highlights";
 import { queueCreateHighlight } from "@/lib/offline/jwlibrary-mutations";
 import { useDocumentHighlights } from "@/hooks/use-document-highlights";
 import { JwlibraryHighlightNotePanel } from "./jwlibrary-highlight-note-panel";
-import {
-  JwlibraryNoteEditorVault,
-  type EditableJwlibraryNote,
-  type PrefilledJwlibraryLocation,
-} from "./jwlibrary-note-editor-vault";
+import type { EditableJwlibraryNote, PrefilledJwlibraryLocation } from "./jwlibrary-note-editor-vault";
 
 /** MEPS language index for Portuguese — what the app's shared reference works (appendices, Perspicaz, Guia) are published in. */
 export const PORTUGUESE_MEPS_LANGUAGE = 5;
@@ -58,11 +54,11 @@ export interface DocumentAnnotations {
  */
 export function useDocumentAnnotations(location: JwlibraryLocation | null, label: string): DocumentAnnotations {
   const mepsDocumentId = location?.mepsDocumentId ?? null;
-  const { highlights, setHighlights, refresh } = useDocumentHighlights(mepsDocumentId);
+  const { highlights, setHighlights } = useDocumentHighlights(mepsDocumentId);
 
   const [pendingNoteLocation, setPendingNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
   const [highlightNote, setHighlightNote] = useState<EditableJwlibraryNote | null>(null);
-  const [highlightEditMode, setHighlightEditMode] = useState(false);
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   const [highlightMark, setHighlightMark] = useState<(ParagraphHighlight & { text?: string }) | null>(null);
   const [raiseKey, setRaiseKey] = useState(0);
 
@@ -117,31 +113,51 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
   }, []);
 
   const highlightAnchor =
-    highlightMark && location
-      ? { blockType: 1, blockIdentifier: Number(highlightMark.pid), location }
+    location && (highlightMark || pendingNoteLocation)
+      ? { blockType: 1, blockIdentifier: Number(highlightMark?.pid ?? pendingNoteLocation?.blockIdentifier), location }
       : undefined;
 
   const panels = (
     <>
       <JwlibraryHighlightNotePanel
-        open={(highlightNote !== null || highlightMark !== null) && !highlightEditMode}
+        open={highlightNote !== null || highlightMark !== null || pendingNoteLocation !== null}
         note={highlightNote}
         highlightId={highlightMark?.id ?? highlightNote?.userMarkId}
         colorIndex={highlightMark?.colorIndex ?? highlightNote?.colorIndex}
-        highlightText={highlightMark?.text}
+        highlightText={highlightMark?.text ?? pendingNoteLocation?.selectedText}
         onClose={() => {
           setHighlightNote(null);
           setHighlightMark(null);
+          setPendingNoteLocation(null);
+          setPendingNoteId(null);
         }}
         raiseKey={raiseKey}
-        onNoteSaved={(n) =>
+        onNoteSaved={(n) => {
+          const note = { id: n.id, title: n.title, content: n.content };
+          const pending = pendingNoteLocation;
+          if (pending && !highlightNote && !highlightMark) {
+            setPendingNoteId(n.id);
+            setHighlights((prev) =>
+              prev.some((h) => h.note?.id === n.id)
+                ? prev.map((h) => (h.note?.id === n.id ? { ...h, note } : h))
+                : [
+                    ...prev,
+                    {
+                      id: `note:${n.id}`,
+                      pid: String(pending.blockIdentifier),
+                      colorIndex: null,
+                      startToken: pending.tokenRange?.start ?? null,
+                      endToken: pending.tokenRange?.end ?? null,
+                      note,
+                    },
+                  ]
+            );
+            return;
+          }
           setHighlights((prev) =>
-            prev.map((h) =>
-              h.note?.id === n.id || (highlightMark && h.id === highlightMark.id)
-                ? { ...h, note: { id: n.id, title: n.title, content: n.content } }
-                : h
-            )
-          )}
+            prev.map((h) => (h.note?.id === n.id || (highlightMark && h.id === highlightMark.id) ? { ...h, note } : h))
+          );
+        }}
         anchor={highlightAnchor}
         onColorChanged={(colorIndex) => {
           const id = highlightMark?.id;
@@ -151,7 +167,7 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
         onDeleted={() => {
           // Patched in place rather than refetched: the delete is still in the
           // outbox, so the server would hand the deleted entry straight back.
-          const noteId = highlightNote?.id;
+          const noteId = highlightNote?.id ?? pendingNoteId;
           const markId = highlightMark?.id;
           setHighlights((prev) =>
             noteId
@@ -160,23 +176,8 @@ export function useDocumentAnnotations(location: JwlibraryLocation | null, label
           );
           setHighlightNote(null);
           setHighlightMark(null);
-        }}
-      />
-
-      <JwlibraryNoteEditorVault
-        open={pendingNoteLocation !== null || (highlightNote !== null && highlightEditMode)}
-        onOpenChange={(next) => {
-          if (!next) {
-            setPendingNoteLocation(null);
-            setHighlightNote(null);
-            setHighlightEditMode(false);
-          }
-        }}
-        note={highlightEditMode ? highlightNote : null}
-        prefilledLocation={pendingNoteLocation}
-        onSaved={() => void refresh()}
-        onHighlightColorChanged={(userMarkId, colorIndex) => {
-          setHighlights((prev) => prev.map((h) => (h.id === userMarkId ? { ...h, colorIndex } : h)));
+          setPendingNoteLocation(null);
+          setPendingNoteId(null);
         }}
       />
     </>

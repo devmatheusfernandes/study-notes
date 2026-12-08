@@ -19,13 +19,7 @@ import { resolveDocumentLocation, type ParagraphHighlight } from "@/app/(app)/jw
 import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { HighlightableHtml } from "./highlightable-html";
 import { BiblePassageText, type BiblePassageSpan } from "./bible-passage-text";
-import { BibleNoteDraft } from "./bible-note-draft";
 import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
-import {
-  JwlibraryNoteEditorVault,
-  type EditableJwlibraryNote,
-  type PrefilledJwlibraryLocation,
-} from "./jwlibrary-note-editor-vault";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
 
@@ -125,7 +119,6 @@ export function SidebarHighlightedHtml({
   const {
     highlights: verseHighlights,
     patch: patchVerseHighlight,
-    refresh: refreshVerseHighlights,
     upsert: upsertVerseHighlight,
     createHighlights: createVerseHighlights,
   } = useBiblePassageHighlights(passage?.verses ?? null);
@@ -133,8 +126,7 @@ export function SidebarHighlightedHtml({
   const verseNote = verseMark?.note
     ? { ...verseMark.note, userMarkId: verseMark.colorIndex !== null ? verseMark.id : null, colorIndex: verseMark.colorIndex }
     : null;
-  const [editingVerseNote, setEditingVerseNote] = useState<EditableJwlibraryNote | null>(null);
-  const [verseNoteLocation, setVerseNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
+  const [verseDraftNoteId, setVerseDraftNoteId] = useState<string | null>(null);
   /** The highlight/note the draft has created so far — a state for rendering, a ref for saving. */
   const [draftCreated, setDraftCreated] = useState<{ markId: string | null; noteId: string } | null>(null);
   // A scripture citation in the text, opened in place of it — only offered once the Bible is on the device.
@@ -169,6 +161,7 @@ export function SidebarHighlightedHtml({
   }, []);
 
   const pickVerseSpan = useCallback((span: BiblePassageSpan, text: string) => {
+    setVerseDraftNoteId(null);
     setView((current) =>
       current?.kind === "passage"
         ? { kind: "verseDraft", label: current.label, verses: current.verses, span, text }
@@ -411,11 +404,40 @@ export function SidebarHighlightedHtml({
           )}
 
           {view.kind === "verseDraft" && (
-            <BibleNoteDraft
-              bookOrder={view.verses[0].bookOrder}
-              span={view.span}
-              text={view.text}
-              onSaved={(highlight) => upsertVerseHighlight(view.verses[0].bookOrder, highlight)}
+            <JwlibraryHighlightDetail
+              note={null}
+              highlightId={null}
+              highlightText={view.text}
+              anchor={{
+                blockType: 2,
+                blockIdentifier: view.span.verse,
+                location: {
+                  bookNumber: view.verses[0].bookOrder,
+                  chapterNumber: view.span.chapter,
+                  keySymbol: "nwtsty",
+                  mepsLanguage: null,
+                  issueTagNumber: null,
+                  mepsDocumentId: null,
+                  track: null,
+                  locationType: 0,
+                },
+              }}
+              onNoteSaved={(note) => {
+                setVerseDraftNoteId(note.id);
+                upsertVerseHighlight(view.verses[0].bookOrder, {
+                  id: `note:${note.id}`,
+                  chapter: view.span.chapter,
+                  verse: view.span.verse,
+                  colorIndex: null,
+                  startToken: view.span.start,
+                  endToken: view.span.end,
+                  note,
+                });
+              }}
+              onDeleted={() => {
+                if (verseDraftNoteId) patchVerseHighlight(`note:${verseDraftNoteId}`, () => null);
+                back();
+              }}
             />
           )}
 
@@ -461,23 +483,6 @@ export function SidebarHighlightedHtml({
           )}
         </div>
       )}
-
-      <JwlibraryNoteEditorVault
-        open={editingVerseNote !== null || verseNoteLocation !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setEditingVerseNote(null);
-            setVerseNoteLocation(null);
-          }
-        }}
-        note={editingVerseNote}
-        prefilledLocation={verseNoteLocation}
-        onSaved={refreshVerseHighlights}
-        onHighlightColorChanged={(userMarkId, colorIndex) =>
-          patchVerseHighlight(userMarkId, (h) => ({ ...h, colorIndex }))
-        }
-      />
-
     </div>
   );
 }

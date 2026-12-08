@@ -58,11 +58,7 @@ import {
 } from "./global-publication-reader";
 import { listGlobalPublicationSymbols } from "@/app/(app)/global-publications-actions";
 import { JwpubChapterSkeleton } from "./jwpub-chapter-skeleton";
-import {
-  JwlibraryNoteEditorVault,
-  type PrefilledJwlibraryLocation,
-  type EditableJwlibraryNote,
-} from "./jwlibrary-note-editor-vault";
+import type { PrefilledJwlibraryLocation } from "./jwlibrary-note-editor-vault";
 
 interface BibleReaderProps {
   /** null when /bible was opened with no ?book=/?chapter= — starts on the book-grid screen instead of jumping straight to reading. */
@@ -233,7 +229,8 @@ export function BibleReader({
   // panel state below, for the same reason as selectedVerse above —
   // enterReading resets them on every chapter navigation.
   const [pendingNoteLocation, setPendingNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
-  const [highlightNote, setHighlightNote] = useState<EditableJwlibraryNote | null>(null);
+  // Id of the note the "new note" draft has created so far, to delete it from the panel.
+  const [draftNoteId, setDraftNoteId] = useState<string | null>(null);
   // The highlight (with or without a note) open inside the Estudo panel.
   const [openHighlight, setOpenHighlight] = useState<{ id: string; text?: string } | null>(null);
 
@@ -332,7 +329,7 @@ export function BibleReader({
       setSelectedVerse(verse ?? null);
       // A highlight/note panel left open from the previous chapter shouldn't
       // follow the reader into the new one showing stale content.
-      setHighlightNote(null);
+      setDraftNoteId(null);
       setOpenHighlight(null);
       setPendingNoteLocation(null);
       setScreen("reading");
@@ -643,6 +640,11 @@ export function BibleReader({
         tokenRange: { start: startToken, end: endToken },
         selectedText,
       });
+      // The note is written in the Estudo panel, like an existing one is read there.
+      setOpenHighlight(null);
+      setDraftNoteId(null);
+      setSelectedVerse(verse);
+      setStudyOpen(true);
     },
     [bookOrder, chapter, currentBook]
   );
@@ -774,7 +776,52 @@ export function BibleReader({
           />
         ),
       }
-    : null;
+    : pendingNoteLocation
+      ? {
+          title: "Destaque",
+          onBack: () => {
+            setPendingNoteLocation(null);
+            setDraftNoteId(null);
+          },
+          content: (
+            <JwlibraryHighlightDetail
+              note={null}
+              highlightId={null}
+              highlightText={pendingNoteLocation.selectedText}
+              anchor={{
+                blockType: 2,
+                blockIdentifier: Number(pendingNoteLocation.blockIdentifier),
+                location: pendingNoteLocation.location,
+              }}
+              onNoteSaved={(n) => {
+                setDraftNoteId(n.id);
+                const note = { id: n.id, title: n.title, content: n.content };
+                setHighlights((prev) =>
+                  prev.some((h) => h.note?.id === n.id)
+                    ? prev.map((h) => (h.note?.id === n.id ? { ...h, note } : h))
+                    : [
+                        ...prev,
+                        {
+                          id: `note:${n.id}`,
+                          verse: Number(pendingNoteLocation.blockIdentifier),
+                          colorIndex: null,
+                          startToken: pendingNoteLocation.tokenRange?.start ?? null,
+                          endToken: pendingNoteLocation.tokenRange?.end ?? null,
+                          note,
+                        },
+                      ]
+                );
+              }}
+              onDeleted={() => {
+                const id = draftNoteId;
+                if (id) setHighlights((prev) => prev.filter((h) => h.note?.id !== id));
+                setPendingNoteLocation(null);
+                setDraftNoteId(null);
+              }}
+            />
+          ),
+        }
+      : null;
 
   // Cada tela monta seu próprio cabeçalho, então estas quatro props de busca
   // vão para todas elas — juntas num objeto para não repetir a mesma lista em
@@ -967,6 +1014,8 @@ export function BibleReader({
         onClose={() => {
           setStudyOpen(false);
           setOpenHighlight(null);
+          setPendingNoteLocation(null);
+          setDraftNoteId(null);
         }}
         detail={highlightDetail}
         tab={studyTab}
@@ -997,21 +1046,6 @@ export function BibleReader({
         noteMentionsLoading={noteMentionsLoading}
       />
 
-      <JwlibraryNoteEditorVault
-        open={pendingNoteLocation !== null || highlightNote !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setPendingNoteLocation(null);
-            setHighlightNote(null);
-          }
-        }}
-        note={highlightNote}
-        prefilledLocation={pendingNoteLocation}
-        onSaved={refreshHighlights}
-        onHighlightColorChanged={(userMarkId, colorIndex) => {
-          setHighlights((prev) => prev.map((h) => (h.id === userMarkId ? { ...h, colorIndex } : h)));
-        }}
-      />
     </div>
   );
 }
