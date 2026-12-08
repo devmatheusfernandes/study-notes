@@ -28,28 +28,39 @@ export function SelectionPill({
   top,
   onColor,
   onNote,
+  selectedColor,
+  noteLabel = "Anotar sem destaque",
 }: {
   left: number;
   top: number;
   onColor?: (colorIndex: number) => void;
   onNote?: () => void;
+  /** Set when the pill is for an existing highlight: its current colour. */
+  selectedColor?: number | null;
+  noteLabel?: string;
 }) {
   return (
     <div
+      data-selection-pill
       style={{ left, top, transform: "translateX(-50%)" }}
       className="absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-1.5 shadow-[0_8px_20px_var(--shadow)]"
     >
       {onColor &&
         Object.keys(JWLIBRARY_HIGHLIGHT_COLORS).map((index) => (
-          <HighlightSwatch key={index} colorIndex={Number(index)} onClick={() => onColor(Number(index))} />
+          <HighlightSwatch
+            key={index}
+            colorIndex={Number(index)}
+            selected={selectedColor === Number(index)}
+            onClick={() => onColor(Number(index))}
+          />
         ))}
       {onColor && onNote && <span className="mx-0.5 h-5 w-px bg-border" />}
       {onNote && (
         <button
           type="button"
           onClick={onNote}
-          aria-label="Anotar sem destaque"
-          title="Anotar sem destaque"
+          aria-label={noteLabel}
+          title={noteLabel}
           className="flex size-6 items-center justify-center rounded-full text-accent transition-colors hover:bg-accent/10"
         >
           <NotebookPen className="size-3.5" />

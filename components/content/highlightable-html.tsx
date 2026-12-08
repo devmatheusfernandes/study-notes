@@ -21,6 +21,13 @@ interface HighlightableHtmlProps {
   onPickSpan?: (pid: string, startToken: number, endToken: number, selectedText: string) => void;
   /** Set while something covers the text: the note squares are positioned by measuring, so they redraw once it shows again. */
   hidden?: boolean;
+  /**
+   * Set to make a tap on a highlight open the colour pill (recolour / add a note) right under it,
+   * instead of reporting it through `onHighlightClick`. A tap on a note's square still goes there.
+   */
+  onRecolor?: (highlight: ParagraphHighlight, colorIndex: number) => void;
+  /** The pill's note button, for a tapped highlight. */
+  onAnnotate?: (highlight: ParagraphHighlight, text?: string) => void;
 }
 
 /** `selectionchange` fires continuously while the handles are still being dragged — wait for the selection to settle. */
@@ -44,6 +51,8 @@ export function HighlightableHtml({
   onCreateHighlight,
   onPickSpan,
   hidden = false,
+  onRecolor,
+  onAnnotate,
 }: HighlightableHtmlProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -56,18 +65,51 @@ export function HighlightableHtml({
     if (container && !hidden) drawParagraphHighlights(container, highlights);
   }, [html, highlights, hidden]);
 
+  // The pill for a tapped highlight; `left`/`top` as for the selection pill.
+  const [markPrompt, setMarkPrompt] = useState<{ left: number; top: number; id: string; text?: string } | null>(null);
+  const pillForMarks = Boolean(onRecolor);
+
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !onHighlightClick) return;
+    const wrapper = wrapperRef.current;
+    if (!container || !(onHighlightClick || pillForMarks)) return;
     function handleClick(event: MouseEvent) {
       // A highlight that has only just been created still carries the id the
       // outbox will replay it under; it is real, so no special-casing is needed.
-      const click = highlightFromClick(event.target as HTMLElement | null, highlights);
-      if (click) onHighlightClick?.(click);
+      const target = event.target as HTMLElement | null;
+      const click = highlightFromClick(target, highlights);
+      if (!click) return;
+      if (click.kind === "mark" && pillForMarks && wrapper) {
+        // Taps while text is selected belong to the selection pill.
+        if (window.getSelection()?.toString()) return;
+        const el = target?.closest<HTMLElement>("[data-jwlibrary-usermark-id]");
+        if (!el) return;
+        setMarkPrompt({
+          ...selectionPillPosition(el.getBoundingClientRect(), wrapper),
+          id: click.highlight.id,
+          text: click.text,
+        });
+        return;
+      }
+      onHighlightClick?.(click);
     }
     container.addEventListener("click", handleClick);
     return () => container.removeEventListener("click", handleClick);
-  }, [highlights, onHighlightClick]);
+  }, [highlights, onHighlightClick, pillForMarks]);
+
+  // Close the mark pill on any press outside it, and while something covers the text.
+  useEffect(() => {
+    if (hidden) setMarkPrompt(null);
+  }, [hidden]);
+  useEffect(() => {
+    if (!markPrompt) return;
+    function close(event: PointerEvent) {
+      if (!(event.target as HTMLElement | null)?.closest("[data-selection-pill]")) setMarkPrompt(null);
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [markPrompt]);
+  const promptedMark = markPrompt ? highlights.find((h) => h.id === markPrompt.id) : undefined;
 
   // `left`/`top` are relative to the wrapper — see selectionPillPosition.
   const [prompt, setPrompt] = useState<{ left: number; top: number; pid: string; range: Range } | null>(null);
@@ -134,6 +176,24 @@ export function HighlightableHtml({
   return (
     <div ref={wrapperRef} className="relative">
       <div ref={containerRef} className={className} dangerouslySetInnerHTML={markup} data-zoomable-images />
+
+      {markPrompt && promptedMark && onRecolor && !hidden && (
+        <SelectionPill
+          left={markPrompt.left}
+          top={markPrompt.top}
+          selectedColor={promptedMark.colorIndex}
+          onColor={(color) => onRecolor(promptedMark, color)}
+          onNote={
+            onAnnotate
+              ? () => {
+                  setMarkPrompt(null);
+                  onAnnotate(promptedMark, markPrompt.text);
+                }
+              : undefined
+          }
+          noteLabel={promptedMark.note ? "Abrir nota" : "Adicionar nota"}
+        />
+      )}
 
       {canSelect && prompt && (
         <SelectionPill

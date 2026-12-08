@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import DOMPurify from "dompurify";
-import { ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { HighlightSwatch } from "@/components/ui/highlight-swatch";
@@ -62,9 +61,7 @@ type View =
   /** A note being written on a selection in that passage. */
   | { kind: "verseDraft"; label: string; verses: BibleVerseRow[]; span: BiblePassageSpan; text: string }
   /** An existing note, being read or edited. */
-  | { kind: "note"; noteId: string; editing: boolean }
-  /** A highlight with no note: recolour, annotate or delete it. */
-  | { kind: "mark"; markId: string; text?: string }
+  | { kind: "note"; noteId: string }
   /** A note being written, on a fresh selection (`span`) or on an existing highlight (`markId`). */
   | {
       kind: "draft";
@@ -214,11 +211,8 @@ export function SidebarHighlightedHtml({
 
   const handleClick = useCallback(
     (click: HighlightClick) => {
-      if (click.kind === "note" && click.highlight.note) {
-        open({ kind: "note", noteId: click.highlight.note.id, editing: false });
-      } else if (click.kind === "mark") {
-        open({ kind: "mark", markId: click.highlight.id, text: click.text });
-      }
+      // A tap on a highlight itself opens the colour pill (see recolorTapped); only a note's square lands here.
+      if (click.kind === "note" && click.highlight.note) open({ kind: "note", noteId: click.highlight.note.id });
     },
     [open]
   );
@@ -257,6 +251,24 @@ export function SidebarHighlightedHtml({
     },
     [startDraft]
   );
+
+  /** The pill's colour: another colour repaints the highlight; the one it already has removes it (unless it carries a note). */
+  function recolorTapped(highlight: ParagraphHighlight, colorIndex: number) {
+    if (highlight.colorIndex === colorIndex && !highlight.note) {
+      queueDeleteHighlight(highlight.id);
+      setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
+      return;
+    }
+    recolor(highlight.id, colorIndex);
+  }
+
+  function annotateTapped(highlight: ParagraphHighlight, text?: string) {
+    if (highlight.note) {
+      open({ kind: "note", noteId: highlight.note.id });
+      return;
+    }
+    void startDraft({ pid: highlight.pid, markId: highlight.id, text, color: highlight.colorIndex });
+  }
 
   function recolor(markId: string, colorIndex: number) {
     setHighlights((prev) => prev.map((h) => (h.id === markId ? { ...h, colorIndex } : h)));
@@ -302,7 +314,6 @@ export function SidebarHighlightedHtml({
   const hostOwnsBack = Boolean(onNoteChange);
   const noteHighlight =
     view?.kind === "note" ? highlights.find((h) => h.note?.id === view.noteId) : undefined;
-  const mark = view?.kind === "mark" ? highlights.find((h) => h.id === view.markId) : undefined;
   const noteColor = noteHighlight?.colorIndex ?? null;
 
   /** Puts a saved note on the highlight list, so its square shows when the text comes back. */
@@ -335,10 +346,6 @@ export function SidebarHighlightedHtml({
       setHighlights((prev) =>
         prev.flatMap((h) => (h.note?.id !== noteId ? [h] : h.colorIndex === null ? [] : [{ ...h, note: null }]))
       );
-    } else if (view?.kind === "mark") {
-      const { markId } = view;
-      queueDeleteHighlight(markId);
-      setHighlights((prev) => prev.filter((h) => h.id !== markId));
     }
     back();
   }
@@ -370,6 +377,8 @@ export function SidebarHighlightedHtml({
             mepsDocumentId === null ? undefined : (pid, start, end, color) => void createHighlight(pid, start, end, color)
           }
           onPickSpan={mepsDocumentId === null ? undefined : pickSpan}
+          onRecolor={mepsDocumentId === null ? undefined : recolorTapped}
+          onAnnotate={mepsDocumentId === null ? undefined : annotateTapped}
           hidden={view !== null}
         />
       </div>
@@ -457,18 +466,6 @@ export function SidebarHighlightedHtml({
                   aria-hidden
                 />
                 <span className="mr-auto font-mono text-[10px] tracking-[0.08em] text-muted-foreground">NOTA</span>
-                {!view.editing && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Editar nota"
-                    title="Editar nota"
-                    onClick={() => setView({ ...view, editing: true })}
-                    className="size-7"
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
-                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -480,64 +477,16 @@ export function SidebarHighlightedHtml({
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
-
-              {view.editing ? (
-                <>
-                  {noteColor !== null && (
-                    <ColorRow selected={noteColor} onPick={(color) => recolor(noteHighlight.id, color)} />
-                  )}
-                  <InlineHighlightNote
-                    key={view.noteId}
-                    note={noteHighlight.note}
-                    onSaved={(note) =>
-                      setHighlights((prev) => prev.map((h) => (h.note?.id === note.id ? { ...h, note } : h)))
-                    }
-                  />
-                </>
-              ) : (
-                <>
-                  {noteHighlight.note.title && (
-                    <span className="font-heading text-[15px]">{noteHighlight.note.title}</span>
-                  )}
-                  {noteHighlight.note.content && (
-                    <div
-                      className="text-[13.5px] leading-relaxed text-foreground/90 [&_p]:my-2"
-                      // Plain text (imported) or Tiptap HTML (written here) — sanitized like any other untrusted HTML.
-                      dangerouslySetInnerHTML={{
-                        __html: DOMPurify.sanitize(noteHighlight.note.content, { USE_PROFILES: { html: true } }),
-                      }}
-                    />
-                  )}
-                </>
+              {noteColor !== null && (
+                <ColorRow selected={noteColor} onPick={(color) => recolor(noteHighlight.id, color)} />
               )}
-            </>
-          )}
-
-          {view.kind === "mark" && mark && (
-            <>
-              <Quote text={view.text} />
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[11.5px] text-muted-foreground">Cor do destaque</span>
-                <ColorRow selected={mark.colorIndex} onPick={(color) => recolor(mark.id, color)} />
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<Plus />}
-                onClick={() => void startDraft({ pid: mark.pid, markId: mark.id, text: view.text, color: mark.colorIndex })}
-                className="self-start text-accent"
-              >
-                Adicionar nota
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<Trash2 />}
-                onClick={() => setConfirmDelete(true)}
-                className="self-start text-destructive"
-              >
-                Excluir destaque
-              </Button>
+              <InlineHighlightNote
+                key={view.noteId}
+                note={noteHighlight.note}
+                onSaved={(note) =>
+                  setHighlights((prev) => prev.map((h) => (h.note?.id === note.id ? { ...h, note } : h)))
+                }
+              />
             </>
           )}
 
@@ -597,7 +546,7 @@ export function SidebarHighlightedHtml({
       <ConfirmVault
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={view?.kind === "note" ? "Excluir nota?" : "Excluir destaque?"}
+        title="Excluir nota?"
         description="Essa ação não pode ser desfeita."
         confirmLabel="Excluir"
         onConfirm={handleDelete}
