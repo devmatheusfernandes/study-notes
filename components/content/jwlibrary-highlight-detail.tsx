@@ -166,7 +166,12 @@ export function JwlibraryHighlightDetail({
         ref={cardRef}
         onFocusCapture={() => setFocused(true)}
         onBlur={(e) => {
-          if (!cardRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
+          if (cardRef.current?.contains(e.relatedTarget as Node | null)) return;
+          setFocused(false);
+          // Clicking away with a half-typed tag keeps it, like the note text — it
+          // used to be thrown away unless Enter was pressed.
+          if (adding && query.trim()) void submitTag();
+          setAdding(false);
         }}
         // Touches the panel's edges and header: cancels the padding the host's body gives its content.
         style={{
