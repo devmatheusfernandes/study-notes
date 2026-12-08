@@ -13,6 +13,7 @@
     "seed:cross-references": "node scripts/seed-cross-references.mjs",
     "seed:videos": "node scripts/seed-all-videos.mjs",
     "seed:bible-study": "node scripts/seed-bible-study.mjs",
+    "seed:bible-markers": "node scripts/seed-bible-markers.mjs",
     "seed:bible-embeddings": "node scripts/seed-bible-embeddings.mjs"
   },
   "dependencies": {

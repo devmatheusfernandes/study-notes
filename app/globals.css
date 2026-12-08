@@ -441,3 +441,31 @@ html[data-immersive] [data-app-sidebar] {
 [data-zoomable-images] img {
   cursor: zoom-in;
 }
+
+/* Footnote / marginal-reference letters drawn inside a Bible verse (lib/bible/verse-markers.ts).
+   A footnote keeps its real "*" in the DOM (it counts as one word token, as it always did) and hides
+   it, showing the letter instead; a reference letter has no text at all, so it can't shift a token. */
+.bible-marker {
+  cursor: pointer;
+  user-select: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-style: italic;
+  vertical-align: super;
+  line-height: 0;
+  margin-inline: 1px;
+  transition: color 0.15s;
+}
+.bible-marker[data-marker="f"] {
+  font-size: 0;
+}
+.bible-marker::after {
+  content: attr(data-l);
+  font-size: 10px;
+}
+.bible-marker[data-marker="m"]::after {
+  opacity: 0.8;
+}
+.bible-marker:hover {
+  color: var(--accent);
+}

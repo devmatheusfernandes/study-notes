@@ -5,6 +5,7 @@ import { getSessionUserId } from "@/lib/supabase/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { unstable_cache } from "next/cache";
 import { BIBLE_REFERENCE_CACHE_OPTIONS } from "@/lib/bible/reference-cache";
+import type { BibleVerseMarker } from "@/lib/bible/verse-markers";
 
 export interface BibleVerseRow {
   id: number;
@@ -15,6 +16,8 @@ export interface BibleVerseRow {
   verse: number | null;
   text: string | null;
   isSuperscription: boolean;
+  /** Footnote/reference letters and where they sit in `text` — only chapter reads fill it (see getBibleChapterVerses). */
+  markers?: BibleVerseMarker[] | null;
 }
 
 const MAX_RANGE = 200; // generous upper bound — a citation is never a whole book
@@ -78,7 +81,7 @@ export async function getBibleDownloadSlice(
   const PAGE = 1000;
   const { data, error } = await supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
     .gt("id", afterId)
     .order("id", { ascending: true })
     .limit(PAGE);
@@ -96,6 +99,7 @@ export async function getBibleDownloadSlice(
       verse: row.verse,
       text: row.text,
       isSuperscription: row.is_superscription,
+      markers: (row.markers as BibleVerseMarker[] | null) ?? null,
     })),
   };
 }
@@ -206,7 +210,7 @@ export async function getBibleChapterVerses(
 
   const { data, error } = await supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
     .eq("book_order", bookOrder)
     .eq("chapter", chapter)
     .order("id", { ascending: true });
@@ -223,6 +227,7 @@ export async function getBibleChapterVerses(
       verse: row.verse,
       text: row.text,
       isSuperscription: row.is_superscription,
+      markers: (row.markers as BibleVerseMarker[] | null) ?? null,
     })),
   };
 }

@@ -8,6 +8,7 @@ import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { HighlightSwatch } from "@/components/ui/highlight-swatch";
+import { verseMarkersToHtml } from "@/lib/bible/verse-markers";
 import { wrapTokenRange, getTokenRangeForSelection, unwrapHighlightMarks } from "@/lib/jwlibrary/paragraph-tokens";
 
 interface BibleChapterViewProps {
@@ -125,6 +126,15 @@ export function BibleChapterView({
     function handleClick(event: MouseEvent) {
       const el = event.target as HTMLElement | null;
 
+      // A footnote / reference letter in the text: same destination as the
+      // verse-end "*" it replaces — the study panel on that verse.
+      const letter = el?.closest<HTMLElement>("[data-marker]");
+      if (letter) {
+        const verse = Number(letter.closest<HTMLElement>("[data-verse]")?.dataset.verse);
+        if (Number.isFinite(verse)) onOpenStudy?.(verse, "notas");
+        return;
+      }
+
       const noteMark = el?.closest<HTMLElement>("[data-jwlibrary-note-id]");
       if (noteMark) {
         const noteId = noteMark.dataset.jwlibraryNoteId;
@@ -175,7 +185,7 @@ export function BibleChapterView({
 
     container.addEventListener("click", handleClick);
     return () => container.removeEventListener("click", handleClick);
-  }, [highlights, onHighlightNote, onHighlightMark, onVerseSelected, onBackgroundClick]);
+  }, [highlights, onHighlightNote, onHighlightMark, onVerseSelected, onBackgroundClick, onOpenStudy]);
 
   // Same delayed selection-popup mechanics as jwpub-chapter-view.tsx —
   // deliberately duplicated rather than shared: that logic was only just
@@ -413,7 +423,16 @@ export function BibleChapterView({
               >
                 {v.verse}
               </span>
-              <span className="whitespace-pre-line">{v.text ?? "texto não disponível nesta tradução"}</span>
+              {(() => {
+                const html = v.text ? verseMarkersToHtml(v.text, v.markers) : null;
+                // Letters drawn where the footnotes/references belong. Verses without markers (not seeded, or
+                // the few the source doesn't line up on) render exactly as before.
+                return html ? (
+                  <span className="whitespace-pre-line" dangerouslySetInnerHTML={{ __html: html }} />
+                ) : (
+                  <span className="whitespace-pre-line">{v.text ?? "texto não disponível nesta tradução"}</span>
+                );
+              })()}
               {/*
                 Markers go at the END of the verse, not inline at the word that
                 produced them: the source has no word-level position for either
@@ -422,9 +441,9 @@ export function BibleChapterView({
                 keeps these out of word-token indexing — see
                 lib/jwlibrary/paragraph-tokens.ts.
               */}
-              {v.verse !== null && (footnoteCountByVerse?.get(v.verse) || studyNoteVerses?.has(v.verse)) ? (
+              {v.verse !== null && ((!v.markers?.length && footnoteCountByVerse?.get(v.verse)) || studyNoteVerses?.has(v.verse)) ? (
                 <span className="verse-affordance ml-1 inline-flex select-none items-center gap-1 align-super">
-                  {footnoteCountByVerse?.get(v.verse) ? (
+                  {!v.markers?.length && footnoteCountByVerse?.get(v.verse) ? (
                     <button
                       type="button"
                       onClick={() => onOpenStudy?.(v.verse!, "notas")}

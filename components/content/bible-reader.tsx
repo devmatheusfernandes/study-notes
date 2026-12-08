@@ -41,6 +41,7 @@ import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { BibleBookGrid } from "./bible-book-grid";
 import { BibleChapterGrid } from "./bible-chapter-grid";
 import { BibleChapterView } from "./bible-chapter-view";
+import { BibleTabs, type BibleTab } from "./bible-tabs";
 import { BibleSearchInput } from "./bible-search-input";
 import { BibleSearchResults } from "./bible-search-results";
 import { BibleSearchDetailPanel, type BibleSearchDetail } from "./bible-search-detail-panel";
@@ -867,20 +868,41 @@ export function BibleReader({
     );
   }
 
+  // The strip of tabs above the grid and the full-page appendix/publication screens. Appendices vary with the
+  // Bible being read; Perspicaz and the Guia de Pesquisa are fixed, so they always come last.
+  const bibleTabs: BibleTab[] = [
+    { id: "books", label: "Livros" },
+    ...(appendixHeaders ?? []).map((header) => ({ id: `appendix:${header.mepsDocumentId}`, label: `Apêndice ${header.letter}` })),
+    ...importedPublications.map((symbol) => ({ id: `pub:${symbol}`, label: GLOBAL_PUBLICATION_LABELS[symbol] })),
+  ];
+  const activeBibleTab =
+    screen === "appendix" ? `appendix:${openAppendixId}` : screen === "publication" ? `pub:${publication?.symbol}` : "books";
+  const selectBibleTab = (id: string) => {
+    if (id === "books") {
+      setScreen("books");
+      window.scrollTo(0, 0);
+    } else if (id.startsWith("appendix:")) openAppendix(Number(id.slice("appendix:".length)));
+    else if (id.startsWith("pub:")) openPublication(id.slice("pub:".length) as GlobalPublicationSymbol);
+  };
+  const bibleTabStrip = <BibleTabs tabs={bibleTabs} activeId={activeBibleTab} onSelect={selectBibleTab} />;
+
   if (screen === "appendix" && openAppendixId !== null) {
     return (
       <BibleAppendixPage
         key={openAppendixId}
         mepsDocumentId={openAppendixId}
         renderHeader={(title, rsvpHtml) => (
-          <BibleTopHeader
-            title={title ?? "Apêndice"}
-            rsvpHtml={rsvpHtml}
-            onBack={() => setScreen(returnScreenRef.current)}
-            backLabel="Voltar"
-            userEmail={userEmail}
-            {...searchHeaderProps}
-          />
+          <>
+            <BibleTopHeader
+              title={title ?? "Apêndice"}
+              rsvpHtml={rsvpHtml}
+              onBack={() => setScreen(returnScreenRef.current)}
+              backLabel="Voltar"
+              userEmail={userEmail}
+              {...searchHeaderProps}
+            />
+            {bibleTabStrip}
+          </>
         )}
         onOpenAppendix={openAppendix}
         onOpenBibleRef={(refBookOrder, refChapter, refVerse) => enterReading(refBookOrder, refChapter, refVerse)}
@@ -899,7 +921,10 @@ export function BibleReader({
         onExit={() => setScreen(returnScreenRef.current)}
         onOpenBibleVerse={(refBookOrder, refChapter, refVerse) => enterReading(refBookOrder, refChapter, refVerse)}
         renderHeader={(title, onBack) => (
-          <BibleTopHeader title={title} onBack={onBack} backLabel="Voltar" userEmail={userEmail} {...searchHeaderProps} />
+          <>
+            <BibleTopHeader title={title} onBack={onBack} backLabel="Voltar" userEmail={userEmail} {...searchHeaderProps} />
+            {bibleTabStrip}
+          </>
         )}
       />
     );
@@ -909,14 +934,8 @@ export function BibleReader({
     return (
       <>
         <BibleTopHeader title="Bíblia" userEmail={userEmail} {...searchHeaderProps} />
-        <BibleBookGrid
-          books={books}
-          onSelectBook={pickBook}
-          appendixHeaders={appendixHeaders}
-          onSelectAppendix={openAppendix}
-          publications={importedPublications.map((symbol) => ({ symbol, label: GLOBAL_PUBLICATION_LABELS[symbol] }))}
-          onSelectPublication={openPublication}
-        />
+        {bibleTabStrip}
+        <BibleBookGrid books={books} onSelectBook={pickBook} />
       </>
     );
   }
