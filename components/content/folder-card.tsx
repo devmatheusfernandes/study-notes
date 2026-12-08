@@ -110,10 +110,10 @@ export function FolderCard({
         e.dataTransfer.setData(`${FOLDER_DRAG_MIME}:${folderId}`, "1");
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`relative cursor-pointer flex items-center gap-3 rounded-3xl p-4 text-left transition-all duration-200 ${
+      className={`relative cursor-pointer flex items-center gap-3 rounded-xl p-4 text-left transition-all duration-200 ${
         isDragOver
           ? "bg-accent/20 ring-2 ring-accent scale-[1.02] shadow-lg"
-          : "bg-primary/10 hover:bg-primary/15"
+          : "bg-primary/5 hover:bg-primary/10"
       }`}
       onDragEnter={(e) => {
         if (!isDraggable(e)) return;
@@ -165,7 +165,7 @@ export function FolderCard({
       }}
     >
       <span
-        className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+        className={`flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
           isDragOver ? "bg-accent text-accent-foreground" : "bg-background/70 text-accent"
         }`}
       >
