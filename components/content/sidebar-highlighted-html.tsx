@@ -1,11 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, Trash2 } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ConfirmVault } from "@/components/ui/confirm-vault";
-import { HighlightSwatch } from "@/components/ui/highlight-swatch";
-import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import type { HighlightClick } from "@/lib/jwlibrary/draw-highlights";
 import type { JwlibraryLocation } from "@/lib/jwlibrary/types";
 import { useDocumentHighlights } from "@/hooks/use-document-highlights";
@@ -16,7 +13,6 @@ import { parseInertBibleRef, passageLabel } from "@/lib/bible/inert-reference";
 import {
   queueCreateHighlight,
   queueDeleteHighlight,
-  queueDeleteNote,
   queueSetHighlightColor,
 } from "@/lib/offline/jwlibrary-mutations";
 import { resolveDocumentLocation, type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
@@ -32,7 +28,6 @@ import {
 } from "./jwlibrary-note-editor-vault";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
-import { InlineHighlightNote, selectionTitle, type NewNoteInput } from "./inline-highlight-note";
 
 interface SidebarHighlightedHtmlProps {
   /** Trusted markup, rendered as-is. */
@@ -104,31 +99,6 @@ function useDocumentLocation(mepsDocumentId: number | null, symbolHint: string |
   }, [mepsDocumentId, symbolHint]);
 }
 
-function Quote({ text }: { text?: string }) {
-  if (!text) return null;
-  return (
-    <blockquote className="line-clamp-4 rounded-xl border-l-2 border-accent/50 bg-secondary/50 px-3 py-2 text-[13px] italic leading-relaxed text-muted-foreground">
-      “{text}”
-    </blockquote>
-  );
-}
-
-function ColorRow({ selected, onPick }: { selected: number | null; onPick: (colorIndex: number) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {Object.keys(JWLIBRARY_HIGHLIGHT_COLORS).map((index) => (
-        <HighlightSwatch
-          key={index}
-          size="md"
-          colorIndex={Number(index)}
-          selected={selected === Number(index)}
-          onClick={() => onPick(Number(index))}
-        />
-      ))}
-    </div>
-  );
-}
-
 /**
  * A document opened in a side panel (a cited publication, an appendix) with the
  * user's highlights drawn on it, and the same marking as the full readers:
@@ -165,11 +135,8 @@ export function SidebarHighlightedHtml({
     : null;
   const [editingVerseNote, setEditingVerseNote] = useState<EditableJwlibraryNote | null>(null);
   const [verseNoteLocation, setVerseNoteLocation] = useState<PrefilledJwlibraryLocation | null>(null);
-  // The colour chosen for the draft being written (null: a note with no highlight).
-  const [draftColor, setDraftColor] = useState<number | null>(null);
   /** The highlight/note the draft has created so far — a state for rendering, a ref for saving. */
-  const [draftCreated, setDraftCreated] = useState<{ markId: string | null } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draftCreated, setDraftCreated] = useState<{ markId: string | null; noteId: string } | null>(null);
   // A scripture citation in the text, opened in place of it — only offered once the Bible is on the device.
   const bibleDownloaded = useBibleDownloaded();
 
@@ -238,7 +205,6 @@ export function SidebarHighlightedHtml({
     async (draft: { pid: string; span?: { start: number; end: number }; markId?: string; text?: string; color: number | null }) => {
       const location = await getLocation();
       if (!location) return;
-      setDraftColor(draft.color);
       setDraftCreated(null);
       open({ kind: "draft", pid: draft.pid, location, span: draft.span, markId: draft.markId, text: draft.text });
     },
@@ -338,21 +304,20 @@ export function SidebarHighlightedHtml({
     });
   }
 
-  function handleDelete() {
-    setConfirmDelete(false);
-    if (view?.kind === "note") {
-      const { noteId } = view;
-      queueDeleteNote(noteId);
-      setHighlights((prev) =>
-        prev.flatMap((h) => (h.note?.id !== noteId ? [h] : h.colorIndex === null ? [] : [{ ...h, note: null }]))
-      );
-    }
+  /** The detail card already queued the write; this drops the note (or bare highlight) from the text and goes back. */
+  function afterDelete(noteId: string | null, markId: string | null) {
+    setHighlights((prev) =>
+      prev.flatMap((h) => {
+        if (noteId && h.note?.id === noteId) return h.colorIndex === null ? [] : [{ ...h, note: null }];
+        if (!noteId && markId && h.id === markId) return [];
+        return [h];
+      })
+    );
     back();
   }
 
-  // A draft on a fresh span can choose a colour until it is saved; after that only if it made a highlight.
-  const draftMarkId = view?.kind === "draft" ? (view.markId ?? draftCreated?.markId ?? null) : null;
-  const draftCanColor = view?.kind === "draft" && (!draftCreated || draftMarkId !== null);
+  // A draft is on an existing highlight (it can be recoloured / deleted); a fresh selection has none.
+  const draftMarkId = view?.kind === "draft" ? (view.markId ?? null) : null;
 
   return (
     // data-page-markers: the printed page numbers show in the margin, wherever the text has them (globals.css).
@@ -455,74 +420,44 @@ export function SidebarHighlightedHtml({
           )}
 
           {view.kind === "note" && noteHighlight?.note && (
-            <>
-              <div className="flex items-center gap-1">
-                <span
-                  className="mr-1 size-2 shrink-0 rounded-[2px]"
-                  style={{
-                    backgroundColor:
-                      noteColor === null ? "var(--muted-foreground)" : JWLIBRARY_HIGHLIGHT_COLORS[noteColor]?.hex,
-                  }}
-                  aria-hidden
-                />
-                <span className="mr-auto font-mono text-[10px] tracking-[0.08em] text-muted-foreground">NOTA</span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Excluir nota"
-                  title="Excluir nota"
-                  onClick={() => setConfirmDelete(true)}
-                  className="size-7 text-destructive"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              {noteColor !== null && (
-                <ColorRow selected={noteColor} onPick={(color) => recolor(noteHighlight.id, color)} />
-              )}
-              <InlineHighlightNote
-                key={view.noteId}
-                note={noteHighlight.note}
-                onSaved={(note) =>
-                  setHighlights((prev) => prev.map((h) => (h.note?.id === note.id ? { ...h, note } : h)))
-                }
-              />
-            </>
+            <JwlibraryHighlightDetail
+              key={view.noteId}
+              note={{
+                ...noteHighlight.note,
+                userMarkId: noteColor !== null ? noteHighlight.id : null,
+                colorIndex: noteColor,
+              }}
+              highlightId={noteColor !== null ? noteHighlight.id : null}
+              colorIndex={noteColor}
+              onNoteSaved={(note) =>
+                setHighlights((prev) => prev.map((h) => (h.note?.id === note.id ? { ...h, note } : h)))
+              }
+              onColorChanged={(color) => setHighlights((prev) => prev.map((h) => (h.id === noteHighlight.id ? { ...h, colorIndex: color } : h)))}
+              onDeleted={() => afterDelete(view.noteId, null)}
+            />
           )}
 
           {view.kind === "draft" && (
-            <>
-              <Quote text={view.text} />
-              {draftCanColor && (
-                <ColorRow
-                  selected={draftColor}
-                  onPick={(color) => {
-                    setDraftColor(color);
-                    if (draftMarkId) recolor(draftMarkId, color);
-                  }}
-                />
-              )}
-              <InlineHighlightNote
-                note={null}
-                defaultTitle={selectionTitle(view.text)}
-                createInput={(): NewNoteInput => ({
-                  blockType: 1,
-                  blockIdentifier: Number(view.pid),
-                  location: view.location,
-                  attachToUserMarkId: view.markId,
-                  highlight:
-                    !view.markId && view.span && draftColor !== null
-                      ? { colorIndex: draftColor, startToken: view.span.start, endToken: view.span.end }
-                      : null,
-                })}
-                onSaved={(note, created) => {
-                  const markId = view.markId ?? created?.userMarkId ?? draftCreated?.markId ?? null;
-                  if (created) setDraftCreated({ markId });
-                  applyNote(note, { pid: view.pid, markId, span: view.span, colorIndex: draftColor });
-                }}
-              />
-              <span className="text-[11.5px] text-muted-foreground">Salva automaticamente.</span>
-            </>
+            <JwlibraryHighlightDetail
+              note={null}
+              highlightId={draftMarkId}
+              colorIndex={draftMarkId ? (highlights.find((h) => h.id === draftMarkId)?.colorIndex ?? null) : null}
+              highlightText={view.text}
+              anchor={{ blockType: 1, blockIdentifier: Number(view.pid), location: view.location }}
+              onNoteSaved={(note) => {
+                setDraftCreated((c) => ({ markId: view.markId ?? c?.markId ?? null, noteId: note.id }));
+                applyNote(note, {
+                  pid: view.pid,
+                  markId: view.markId ?? null,
+                  span: view.span,
+                  colorIndex: view.markId ? (highlights.find((h) => h.id === view.markId)?.colorIndex ?? null) : null,
+                });
+              }}
+              onColorChanged={(color) =>
+                setHighlights((prev) => prev.map((h) => (h.id === view.markId ? { ...h, colorIndex: color } : h)))
+              }
+              onDeleted={() => afterDelete(draftCreated?.noteId ?? null, view.markId ?? null)}
+            />
           )}
         </div>
       )}
@@ -543,14 +478,6 @@ export function SidebarHighlightedHtml({
         }
       />
 
-      <ConfirmVault
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title="Excluir nota?"
-        description="Essa ação não pode ser desfeita."
-        confirmLabel="Excluir"
-        onConfirm={handleDelete}
-      />
     </div>
   );
 }

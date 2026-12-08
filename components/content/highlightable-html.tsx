@@ -99,9 +99,6 @@ export function HighlightableHtml({
 
   // Close the mark pill on any press outside it, and while something covers the text.
   useEffect(() => {
-    if (hidden) setMarkPrompt(null);
-  }, [hidden]);
-  useEffect(() => {
     if (!markPrompt) return;
     function close(event: PointerEvent) {
       if (!(event.target as HTMLElement | null)?.closest("[data-selection-pill]")) setMarkPrompt(null);
