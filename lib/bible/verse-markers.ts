@@ -19,10 +19,10 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
 /**
  * Footnotes are marked with symbols, marginal references with letters — as in the printed Study Bible and
- * JW Library. The symbol is the footnote's position within its verse (first "*", second "#"…); the source's own
+ * JW Library. The symbol is the footnote's position within its verse (first "*", second "#", then "+"…); the source's own
  * letter on a footnote is only an index, which is what made every footnote and reference show up as "aa".
  */
-const FOOTNOTE_SYMBOLS = ["*", "#", "†", "‡", "§", "¶"];
+const FOOTNOTE_SYMBOLS = ["*", "#", "+", "~", "§", "¶"];
 export const footnoteSymbol = (indexInVerse: number) => FOOTNOTE_SYMBOLS[indexInVerse] ?? `${indexInVerse + 1}`;
 
 /** The verse text as HTML with each marker in place, or null when there is nothing to draw (render the plain text). */
