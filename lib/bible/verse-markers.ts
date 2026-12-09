@@ -49,3 +49,32 @@ export function verseMarkersToHtml(text: string, markers: BibleVerseMarker[] | n
   }
   return html + escapeHtml(text.slice(cursor));
 }
+
+/**
+ * Keeps a verse's marginal references only for the letters that verse actually prints.
+ *
+ * A reference carries the id of its marker (`data-mid`), and the verse text lists the ids it prints, so the
+ * text is the authority on which references belong to it: a verse that prints only "j" shows only "j", whatever
+ * verse the stored row says. References whose verse isn't loaded, or that have no marker (the extended set),
+ * are left alone.
+ */
+export function refsOfPrintedMarkers<T extends { verse: number | null; marker: number | null }>(
+  refs: T[],
+  verses: { verse: number | null; markers?: BibleVerseMarker[] | null }[] | null | undefined
+): T[] {
+  if (!verses || verses.length === 0) return refs;
+  const printed = new Map<number | null, Set<number> | null>();
+  for (const v of verses) {
+    const ids = (v.markers ?? []).filter((m) => m[1] === "m").map((m) => m[3]);
+    printed.set(v.verse, v.markers && v.markers.length > 0 ? new Set(ids) : null);
+  }
+  const everyMarkerId = new Set<number>();
+  for (const set of printed.values()) if (set) for (const id of set) everyMarkerId.add(id);
+  return refs.filter((ref) => {
+    if (ref.marker === null) return true;
+    // A marker this chapter's text doesn't print at all can't be judged — keep it rather than hide data.
+    if (!everyMarkerId.has(ref.marker)) return true;
+    const set = printed.get(ref.verse);
+    return set ? set.has(ref.marker) : true;
+  });
+}

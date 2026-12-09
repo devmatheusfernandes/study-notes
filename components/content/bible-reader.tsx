@@ -34,6 +34,7 @@ import {
   type BibleVerseHighlight,
 } from "@/app/(app)/jwlibrary-actions";
 import { BIBLE_SEARCH_MIN_LENGTH } from "@/lib/bible/search-config";
+import { refsOfPrintedMarkers } from "@/lib/bible/verse-markers";
 import {
   useBibleCrossReferences,
   useChapterStudyContent,
@@ -783,6 +784,8 @@ function BibleReaderContent({
     return letters;
   }, [verses]);
 
+  const visibleRefs = useMemo(() => refsOfPrintedMarkers(refs, verses), [refs, verses]);
+
   const markerDetail =
     openMarker && books
       ? {
@@ -1117,7 +1120,7 @@ function BibleReaderContent({
         selectedVerse={selectedVerse}
         onClearVerse={() => setSelectedVerse(null)}
         onSelectVerse={setSelectedVerse}
-        refs={refs}
+        refs={visibleRefs}
         refsLoading={isLoadingRefs}
         refsTruncated={refsTruncated}
         refsSource={refsSource}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { refsOfPrintedMarkers } from "@/lib/bible/verse-markers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getBibleChapterVerses,
   getBibleVerseRange,
@@ -362,10 +363,11 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     verseRange: scopeRange,
     translationId: bibleId,
   };
-  const { refs, refsLoading, refsTruncated, refsSource, setRefsSource } = useBibleCrossReferences({
+  const { refs: allRefs, refsLoading, refsTruncated, refsSource, setRefsSource } = useBibleCrossReferences({
     ...studyParams,
     enabled: tabEnabled("notas") || tabEnabled("guia"),
   });
+  const refs = useMemo(() => refsOfPrintedMarkers(allRefs, verses), [allRefs, verses]);
   // Notas is one tab now (study notes, footnotes and cross references), so it alone enables both hooks.
   const { footnotes, studyNotes, studyLoading } = useBibleFootnotesAndStudyNotes({
     ...studyParams,
