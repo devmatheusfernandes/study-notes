@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ArrowUpRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BIBLE_BOOK_ABBREVIATIONS_PT } from "@/lib/bible/book-abbreviations";
 import {
@@ -154,6 +154,16 @@ export function BibleReferencePreview({
           Voltar
         </Button>
         <span className="font-heading text-[14px]">{referenceLabel(reference, books)}</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Ir até o capítulo"
+          title="Ir até o capítulo"
+          className="ml-auto"
+          onClick={() => onGo(reference.refBookOrder, reference.refChapter, reference.refStartVerse ?? 1)}
+        >
+          <ArrowUpRight />
+        </Button>
       </div>
       {verses === "loading" ? (
         <ReferenceContentSkeleton paragraphs={1} />
@@ -169,14 +179,6 @@ export function BibleReferencePreview({
           ))}
         </div>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        fullWidth
-        onClick={() => onGo(reference.refBookOrder, reference.refChapter, reference.refStartVerse ?? 1)}
-      >
-        Ir até o capítulo
-      </Button>
     </div>
   );
 }
