@@ -189,9 +189,9 @@
   --background: #f5f2fa; --foreground: #231d2e;
   --card: #fcfaff; --card-foreground: #231d2e;
   --popover: #fdfcff; --popover-foreground: #231d2e;
-  --secondary: #ebe6f3; --secondary-foreground: #231d2e;
-  --muted: #ebe6f3; --muted-foreground: #4f4666;
-  --surface: #eee9f6; --surface-elevated: #fdfcff; --sidebar: #ece7f4; --glass: #fdfcff;
+  --secondary: #e6dff1; --secondary-foreground: #231d2e;
+  --muted: #e6dff1; --muted-foreground: #4f4666;
+  --surface: #eee9f6; --surface-elevated: #fdfcff; --sidebar: #efeaf6; --glass: #fdfcff;
   --border: rgba(35, 29, 46, 0.14); --input: rgba(35, 29, 46, 0.18);
   --shadow: rgba(40, 25, 70, 0.16); --shadow-strong: rgba(40, 25, 70, 0.24);
   /* Same ordering as dark, as tints of the accent. */
@@ -211,9 +211,9 @@
   --background: #f1f5fa; --foreground: #18222e;
   --card: #f9fbfe; --card-foreground: #18222e;
   --popover: #fbfdff; --popover-foreground: #18222e;
-  --secondary: #e4ebf4; --secondary-foreground: #18222e;
-  --muted: #e4ebf4; --muted-foreground: #465468;
-  --surface: #e9eff7; --surface-elevated: #fbfdff; --sidebar: #e8eef6; --glass: #fbfdff;
+  --secondary: #dfe8f3; --secondary-foreground: #18222e;
+  --muted: #dfe8f3; --muted-foreground: #465468;
+  --surface: #e9eff7; --surface-elevated: #fbfdff; --sidebar: #ebf1f8; --glass: #fbfdff;
   --border: rgba(24, 34, 46, 0.14); --input: rgba(24, 34, 46, 0.18);
   --shadow: rgba(20, 40, 70, 0.16); --shadow-strong: rgba(20, 40, 70, 0.24);
   /* Same ordering as dark, as tints of the accent. */
