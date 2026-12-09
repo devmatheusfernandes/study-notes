@@ -68,13 +68,16 @@ export function refsOfPrintedMarkers<T extends { verse: number | null; marker: n
     const ids = (v.markers ?? []).filter((m) => m[1] === "m").map((m) => m[3]);
     printed.set(v.verse, v.markers && v.markers.length > 0 ? new Set(ids) : null);
   }
-  const everyMarkerId = new Set<number>();
-  for (const set of printed.values()) if (set) for (const id of set) everyMarkerId.add(id);
-  return refs.filter((ref) => {
-    if (ref.marker === null) return true;
-    // A marker this chapter's text doesn't print at all can't be judged — keep it rather than hide data.
-    if (!everyMarkerId.has(ref.marker)) return true;
-    const set = printed.get(ref.verse);
-    return set ? set.has(ref.marker) : true;
-  });
+  // Per verse: the refs matching its printed letters; if none match (a Bible whose marker ids aren't the
+  // text's), the verse's refs are left whole rather than emptied.
+  const keep = new Set<T>();
+  const byVerse = new Map<number | null, T[]>();
+  for (const ref of refs) byVerse.set(ref.verse, [...(byVerse.get(ref.verse) ?? []), ref]);
+  for (const [verse, group] of byVerse) {
+    const set = printed.get(verse);
+    const matching = set ? group.filter((ref) => ref.marker === null || set.has(ref.marker)) : group;
+    const hasLettered = matching.some((ref) => ref.marker !== null);
+    for (const ref of hasLettered || !set ? matching : group) keep.add(ref);
+  }
+  return refs.filter((ref) => keep.has(ref));
 }
