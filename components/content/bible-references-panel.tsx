@@ -13,6 +13,8 @@ import {
   type CrossReferenceSource,
 } from "@/app/(app)/bible-actions";
 import { ReferenceContentSkeleton } from "./reference-surface-skeleton";
+import { BibleVerseText } from "./bible-verse-text";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 
 function versesLabel(ref: CrossReference): string {
   if (ref.refStartVerse === null) return `${ref.refChapter} (sobrescrito)`;
@@ -126,23 +128,24 @@ export function BibleReferencePreview({
   onBack: () => void;
   onGo: (bookOrder: number, chapter: number, verse: number) => void;
 }) {
+  const bibleId = usePrimaryBibleId();
   const [verses, setVerses] = useState<BibleVerseRow[] | "loading" | "error">("loading");
 
   useEffect(() => {
     let cancelled = false;
     const load =
       reference.refStartVerse === null
-        ? getBibleVerseByReference(reference.refBookOrder, reference.refChapter, null).then((r) => ({
+        ? getBibleVerseByReference(reference.refBookOrder, reference.refChapter, null, bibleId).then((r) => ({
             verses: r.verse ? [r.verse] : undefined,
           }))
-        : getBibleVerseRange(reference.refBookOrder, reference.refChapter, reference.refStartVerse, reference.refEndVerse);
+        : getBibleVerseRange(reference.refBookOrder, reference.refChapter, reference.refStartVerse, reference.refEndVerse, bibleId);
     void load.then((result) => {
       if (!cancelled) setVerses(result.verses ?? "error");
     });
     return () => {
       cancelled = true;
     };
-  }, [reference]);
+  }, [reference, bibleId]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -159,10 +162,9 @@ export function BibleReferencePreview({
       ) : (
         <div className="flex flex-col gap-1 text-[14.5px] leading-relaxed text-foreground/90">
           {verses.map((v) => (
-            // whitespace-pre-line: verse text carries real `\n` for poetry — see bible-chapter-view.tsx.
-            <p key={v.id} className="whitespace-pre-line">
+            <p key={v.id}>
               {v.verse !== null && <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">{v.verse}</span>}
-              {v.text ?? "texto não disponível nesta tradução"}
+              <BibleVerseText text={v.text ?? "texto não disponível nesta tradução"} markers={v.text ? v.markers : null} />
             </p>
           ))}
         </div>

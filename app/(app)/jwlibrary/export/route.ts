@@ -5,6 +5,7 @@ import { decryptText } from "@/lib/encryption";
 import { htmlToPlainText } from "@/lib/jwlibrary/plain-text";
 import { buildJwlibraryDatabase, type JwlibraryExportData, type JwlibraryExportTag } from "@/lib/jwlibrary/writer";
 import type { JwlibraryLocation, JwlibraryBlockRange, JwlibraryNote, JwlibraryUserMark } from "@/lib/jwlibrary/types";
+import { LEGACY_MARK_LANGUAGE } from "@/lib/bible/translations";
 
 function readLocation(row: {
   book_number: number | null;
@@ -20,7 +21,9 @@ function readLocation(row: {
     bookNumber: row.book_number,
     chapterNumber: row.chapter_number,
     keySymbol: row.key_symbol,
-    mepsLanguage: row.meps_language,
+    // A Bible mark the app wrote before translations existed has no language; JW Library files
+    // every Portuguese Bible mark under its language, so the export names it instead of orphaning it.
+    mepsLanguage: row.meps_language ?? (row.book_number !== null ? LEGACY_MARK_LANGUAGE : null),
     issueTagNumber: row.issue_tag_number,
     mepsDocumentId: row.meps_document_id,
     track: row.track,

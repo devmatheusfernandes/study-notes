@@ -61,7 +61,11 @@ export async function signUp(_prevState: AuthState, formData: FormData): Promise
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${await getOrigin()}/auth/callback` },
+    options: {
+      emailRedirectTo: `${await getOrigin()}/auth/callback`,
+      // A new account starts with no Bible; it adds one from Settings (accounts without this key are the older ones, which have the Portuguese Study Bible).
+      data: { preferences: { bibleLibrary: [] } },
+    },
   });
 
   if (error) {

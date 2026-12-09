@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 import { listBibleBooks, getBibleChapterCount, getBibleVerseCount, type BibleBook } from "@/app/(app)/bible-actions";
 
 export interface BibleReferenceValue {
@@ -21,29 +22,30 @@ function range(count: number): number[] {
 
 /** Cascading book → chapter → verse picker — no such picker existed anywhere in the app before Phase 2. */
 export function BibleReferencePicker({ value, onChange }: BibleReferencePickerProps) {
+  const bibleId = usePrimaryBibleId();
   const [books, setBooks] = useState<BibleBook[]>([]);
   const [chapterCount, setChapterCount] = useState<number | null>(null);
   const [verseCount, setVerseCount] = useState<number | null>(null);
 
   useEffect(() => {
-    void listBibleBooks().then((result) => setBooks(result.books ?? []));
-  }, []);
+    void listBibleBooks(bibleId).then((result) => setBooks(result.books ?? []));
+  }, [bibleId]);
 
   useEffect(() => {
     if (value.bookOrder === null) {
       queueMicrotask(() => setChapterCount(null));
       return;
     }
-    void getBibleChapterCount(value.bookOrder).then((result) => setChapterCount(result.count ?? null));
-  }, [value.bookOrder]);
+    void getBibleChapterCount(value.bookOrder, bibleId).then((result) => setChapterCount(result.count ?? null));
+  }, [value.bookOrder, bibleId]);
 
   useEffect(() => {
     if (value.bookOrder === null || value.chapter === null) {
       queueMicrotask(() => setVerseCount(null));
       return;
     }
-    void getBibleVerseCount(value.bookOrder, value.chapter).then((result) => setVerseCount(result.count ?? null));
-  }, [value.bookOrder, value.chapter]);
+    void getBibleVerseCount(value.bookOrder, value.chapter, bibleId).then((result) => setVerseCount(result.count ?? null));
+  }, [value.bookOrder, value.chapter, bibleId]);
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row">

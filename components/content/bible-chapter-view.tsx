@@ -42,6 +42,8 @@ interface BibleChapterViewProps {
   footnoteCountByVerse?: Map<number, number>;
   /** Verse numbers that have a study note. */
   studyNoteVerses?: Set<number>;
+  /** Verses carrying marks or notes written on a Bible in another language — only a dot, since the marks can't be placed on this text. */
+  otherLanguageVerses?: Set<number>;
   /** A footnote/study-note marker was clicked — opens the study panel on that tab. */
   onOpenStudy?: (verse: number, tab: "notas") => void;
   /** A footnote symbol or reference letter in the text was tapped — opens what it points at in the study panel. Without it the tap falls back to `onOpenStudy`. */
@@ -104,6 +106,7 @@ export function BibleChapterView({
   onCreateHighlight,
   onVerseSelected,
   highlights = [],
+  otherLanguageVerses,
   onHighlightNote,
   onHighlightMark,
   onBackgroundClick,
@@ -396,6 +399,7 @@ export function BibleChapterView({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: "easeOut" }}
         ref={containerRef}
+        data-bible-markers-tappable=""
         className="mx-auto w-full max-w-2xl text-[15px] leading-relaxed text-foreground/90"
       >
         {/*
@@ -452,7 +456,10 @@ export function BibleChapterView({
                 keeps these out of word-token indexing — see
                 lib/jwlibrary/paragraph-tokens.ts.
               */}
-              {v.verse !== null && ((!v.markers?.length && footnoteCountByVerse?.get(v.verse)) || studyNoteVerses?.has(v.verse)) ? (
+              {v.verse !== null &&
+              ((!v.markers?.length && footnoteCountByVerse?.get(v.verse)) ||
+                studyNoteVerses?.has(v.verse) ||
+                otherLanguageVerses?.has(v.verse)) ? (
                 <span className="verse-affordance ml-1 inline-flex select-none items-center gap-1 align-super">
                   {!v.markers?.length && footnoteCountByVerse?.get(v.verse) ? (
                     <button
@@ -470,6 +477,14 @@ export function BibleChapterView({
                       onClick={() => onOpenStudy?.(v.verse!, "notas")}
                       aria-label={`Nota de estudo do versículo ${v.verse}`}
                       className="size-1.5 rounded-full bg-accent/60 transition-colors hover:bg-accent"
+                    />
+                  ) : null}
+                  {otherLanguageVerses?.has(v.verse) ? (
+                    <span
+                      role="img"
+                      aria-label={`O versículo ${v.verse} tem marcações em outro idioma`}
+                      title="Marcações em outro idioma"
+                      className="size-1.5 rounded-full border border-muted-foreground/70"
                     />
                   ) : null}
                 </span>

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { updateNoteRow } from "@/app/(app)/notes-actions";
 import { encryptText, decryptText } from "@/lib/encryption";
 import { buildPublicationIndex } from "@/lib/jwlibrary/resolve";
+import { DEFAULT_BIBLE_ID, LEGACY_MARK_LANGUAGE } from "@/lib/bible/translations";
 import { enqueueJwlibraryNoteForVectorization } from "@/lib/vector/queue-actions";
 import type { ParsedJwlibrary, JwlibraryLocation } from "@/lib/jwlibrary/types";
 
@@ -399,6 +400,7 @@ export async function listJwlibraryContent(): Promise<{
     const { data: verses } = await supabase
       .from("bible_verses")
       .select("book, book_order, chapter, verse, text")
+      .eq("translation_id", DEFAULT_BIBLE_ID)
       .in("book_order", bookNumbers);
     for (const v of verses ?? []) {
       verseByRef.set(`${v.book_order}:${v.chapter}:${v.verse ?? "sup"}`, { book: v.book, text: v.text });
@@ -866,6 +868,7 @@ export async function getDocumentHighlights(
   const { data: aliases } = await supabase
     .from("bible_appendices")
     .select("meps_document_id")
+    .eq("translation_id", DEFAULT_BIBLE_ID)
     .eq("title", title)
     .neq("meps_document_id", mepsDocumentId)
     .limit(3);
@@ -1063,26 +1066,66 @@ export interface BibleVerseHighlight {
 }
 
 /**
+ * Which marks belong to a Bible: its own language, and not a Bible of the same
+ * language whose wording differs (marks are anchored by word index, so they only
+ * mean something on identical text). Marks the app wrote before translations
+ * existed carry no language and belong to Portuguese.
+ */
+async function bibleMarkScope(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], translationId?: string) {
+  const id = translationId && /^[A-Za-z0-9_-]{1,40}$/.test(translationId) ? translationId : DEFAULT_BIBLE_ID;
+  const { data } = await supabase.from("bible_translations").select("id, symbol, meps_language, text_family");
+  const rows = data ?? [];
+  const current = rows.find((r) => r.id === id);
+  const language = (current?.meps_language as number | undefined) ?? LEGACY_MARK_LANGUAGE;
+  const family = current?.text_family;
+  const own = new Set(rows.filter((r) => r.text_family === family).map((r) => String(r.symbol).toLowerCase()));
+  const foreign = new Set(
+    rows
+      .filter((r) => r.meps_language === language && r.text_family !== family)
+      .map((r) => String(r.symbol).toLowerCase())
+      .filter((symbol) => !own.has(symbol))
+  );
+  return {
+    belongs(markLanguage: number | null, keySymbol: string | null) {
+      const sameLanguage = markLanguage === language || (markLanguage === null && language === LEGACY_MARK_LANGUAGE);
+      return sameLanguage && !(keySymbol && foreign.has(keySymbol.toLowerCase()));
+    },
+  };
+}
+
+/**
  * Sibling of getChapterHighlights, for Bible chapters (UserMark.BlockType = 2)
  * instead of publication paragraphs — see components/content/bible-chapter-view.tsx.
  * Also includes highlight-less notes (see getChapterHighlights' identical
  * addition) as colorless entries.
+ *
+ * Marks are per language: a Portuguese Bible shows the Portuguese marks, and
+ * the verses that carry marks in another language come back as
+ * `otherLanguageVerses`, so the reader can show a dot there instead of text it
+ * can't place.
  */
 export async function getBibleChapterHighlights(
   bookNumber: number,
-  chapterNumber: number
-): Promise<{ highlights?: BibleVerseHighlight[]; error?: string }> {
+  chapterNumber: number,
+  translationId?: string
+): Promise<{ highlights?: BibleVerseHighlight[]; otherLanguageVerses?: number[]; error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão expirada." };
 
   const [
+    scope,
     { data: usermarks, error },
     { data: looseNotes, error: looseNotesError },
   ] = await Promise.all([
-    supabase.from("jwlibrary_usermarks").select("id, color_index").eq("book_number", bookNumber).eq("chapter_number", chapterNumber),
+    bibleMarkScope(supabase, translationId),
+    supabase
+      .from("jwlibrary_usermarks")
+      .select("id, color_index, key_symbol, meps_language")
+      .eq("book_number", bookNumber)
+      .eq("chapter_number", chapterNumber),
     supabase
       .from("jwlibrary_notes")
-      .select("id, block_identifier, title, content")
+      .select("id, block_identifier, title, content, key_symbol, meps_language")
       .eq("book_number", bookNumber)
       .eq("chapter_number", chapterNumber)
       .eq("block_type", 2)
@@ -1090,21 +1133,32 @@ export async function getBibleChapterHighlights(
   ]);
   if (error || looseNotesError) return { error: "Não foi possível carregar as marcações." };
 
-  const looseNoteHighlights: BibleVerseHighlight[] = (looseNotes ?? [])
-    .filter((n) => n.block_identifier !== null)
-    .map((n) => ({
+  const otherVerses = new Set<number>();
+  const looseNoteHighlights: BibleVerseHighlight[] = [];
+  for (const n of looseNotes ?? []) {
+    if (n.block_identifier === null) continue;
+    if (!scope.belongs(n.meps_language, n.key_symbol)) {
+      otherVerses.add(Number(n.block_identifier));
+      continue;
+    }
+    looseNoteHighlights.push({
       id: `note:${n.id}`,
       verse: Number(n.block_identifier),
       colorIndex: null,
       startToken: null,
       endToken: null,
       note: { id: n.id, title: decryptText(n.title) ?? "", content: decryptText(n.content) ?? "" },
-    }));
+    });
+  }
 
-  if (!usermarks || usermarks.length === 0) return { highlights: looseNoteHighlights };
+  if (!usermarks || usermarks.length === 0) {
+    return { highlights: looseNoteHighlights, otherLanguageVerses: [...otherVerses] };
+  }
 
-  const colorByMark = new Map(usermarks.map((m) => [m.id, m.color_index as number]));
-  const markIds = [...colorByMark.keys()];
+  const ownMarks = usermarks.filter((m) => scope.belongs(m.meps_language, m.key_symbol));
+  const ownIds = new Set(ownMarks.map((m) => m.id as string));
+  const colorByMark = new Map(ownMarks.map((m) => [m.id, m.color_index as number]));
+  const markIds = usermarks.map((m) => m.id as string);
 
   const [{ data: ranges, error: rangesError }, { data: notes, error: notesError }] = await Promise.all([
     supabase
@@ -1112,7 +1166,7 @@ export async function getBibleChapterHighlights(
       .select("usermark_id, identifier, start_token, end_token")
       .in("usermark_id", markIds)
       .eq("block_type", 2), // Bible verse ranges only
-    supabase.from("jwlibrary_notes").select("id, user_mark_id, title, content").in("user_mark_id", markIds),
+    supabase.from("jwlibrary_notes").select("id, user_mark_id, title, content").in("user_mark_id", [...ownIds]),
   ]);
 
   if (rangesError || notesError) return { error: "Não foi possível carregar as marcações." };
@@ -1124,21 +1178,24 @@ export async function getBibleChapterHighlights(
     ])
   );
 
-  return {
-    highlights: [
-      ...(ranges ?? [])
-        .filter((r) => r.start_token !== null && r.end_token !== null)
-        .map((r) => ({
-          id: r.usermark_id as string,
-          verse: Number(r.identifier),
-          colorIndex: colorByMark.get(r.usermark_id) ?? 1,
-          startToken: r.start_token as number,
-          endToken: r.end_token as number,
-          note: noteByMark.get(r.usermark_id) ?? null,
-        })),
-      ...looseNoteHighlights,
-    ],
-  };
+  const own: BibleVerseHighlight[] = [];
+  for (const r of ranges ?? []) {
+    if (r.start_token === null || r.end_token === null) continue;
+    if (!ownIds.has(r.usermark_id as string)) {
+      otherVerses.add(Number(r.identifier));
+      continue;
+    }
+    own.push({
+      id: r.usermark_id as string,
+      verse: Number(r.identifier),
+      colorIndex: colorByMark.get(r.usermark_id) ?? 1,
+      startToken: r.start_token as number,
+      endToken: r.end_token as number,
+      note: noteByMark.get(r.usermark_id) ?? null,
+    });
+  }
+
+  return { highlights: [...own, ...looseNoteHighlights], otherLanguageVerses: [...otherVerses] };
 }
 
 export async function listOwnJwlibraryTags(): Promise<{ tags?: JwlibraryTagView[]; error?: string }> {

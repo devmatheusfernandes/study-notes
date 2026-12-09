@@ -39,13 +39,13 @@ const MEMORY_LIMIT = 24;
 /** A memory hit older than this is re-checked against the server in the background. */
 const REVALIDATE_AFTER_MS = 2 * 60 * 1000;
 /** Bump to discard every persisted row when a cached payload's shape changes. */
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 
 const memory = new Map<string, MemoryEntry>();
 const inflight = new Map<string, Promise<unknown | undefined>>();
 
-export function studyCacheKey(kind: string, bookOrder: number, chapter: number): string {
-  return `${CACHE_VERSION}:${kind}:${bookOrder}:${chapter}`;
+export function studyCacheKey(kind: string, bookOrder: number, chapter: number, translationId?: string | null): string {
+  return `${CACHE_VERSION}:${kind}:${translationId ?? "-"}:${bookOrder}:${chapter}`;
 }
 
 function remember(key: string, data: unknown, savedAt = Date.now()) {

@@ -17,6 +17,7 @@ import {
   type JwpubExtractRow,
 } from "@/app/(app)/jwpub-actions";
 import { getBibleVerses, getBibleVersesBatch, type BibleVerseRow } from "@/app/(app)/bible-actions";
+import { useBibleLibrary } from "@/hooks/use-bible-library";
 import { getFileUrl } from "@/app/(app)/files-actions";
 import { type ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
 import { notesListHref } from "@/lib/store/folder-view-store";
@@ -480,9 +481,10 @@ export function JwpubReader({
   // per-click latency) for every reference the user actually taps. Silently
   // best-effort: a miss just falls back to the old per-click fetch in
   // handleBibleRef below, so a failure here never blocks reading.
+  const { primary: bibleId } = useBibleLibrary();
   useEffect(() => {
     bibleRangeCache.current = new Map();
-    if (!html) return;
+    if (!html || !bibleId) return;
 
     const ranges = [
       ...new Map(
@@ -495,7 +497,7 @@ export function JwpubReader({
     if (ranges.length === 0) return;
 
     let cancelled = false;
-    void getBibleVersesBatch(ranges).then((result) => {
+    void getBibleVersesBatch(ranges, bibleId).then((result) => {
       if (cancelled || !result.verses) return;
 
       for (const { firstVerseId, lastVerseId } of ranges) {
@@ -510,7 +512,7 @@ export function JwpubReader({
     return () => {
       cancelled = true;
     };
-  }, [html]);
+  }, [html, bibleId]);
 
   const { openSource, surfaceProps: sourceSurfaceProps } = useOpenPublicationSource();
 
@@ -661,9 +663,15 @@ export function JwpubReader({
         return;
       }
 
+      if (!bibleId) {
+        setBibleVerses(null);
+        setBibleError("Nenhuma Bíblia adicionada. Adicione uma em Configurações.");
+        setIsLoadingBible(false);
+        return;
+      }
       setBibleVerses(null);
       setIsLoadingBible(true);
-      void getBibleVerses(firstVerseId, lastVerseId)
+      void getBibleVerses(firstVerseId, lastVerseId, bibleId)
         .then((result) => {
           setBibleVerses(result.verses ?? null);
           setBibleError(result.error ?? null);
@@ -674,7 +682,7 @@ export function JwpubReader({
           setIsLoadingBible(false);
         });
     },
-    [raise]
+    [raise, bibleId]
   );
 
   const handlePickParagraph = useCallback(

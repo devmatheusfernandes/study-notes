@@ -9,6 +9,8 @@ import { useDocumentHighlights } from "@/hooks/use-document-highlights";
 import { notify } from "@/components/ui/toaster";
 import { useBibleDownloaded } from "@/hooks/use-bible-downloaded";
 import { readOfflineBiblePassage } from "@/lib/offline/bible-offline";
+import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
+import { getPrimaryBibleId } from "@/lib/bible/primary";
 import { parseInertBibleRef, passageLabel } from "@/lib/bible/inert-reference";
 import {
   queueCreateHighlight,
@@ -247,7 +249,7 @@ export function SidebarHighlightedHtml({
       if (window.getSelection()?.toString()) return;
       event.preventDefault();
 
-      const verses = await readOfflineBiblePassage(ref);
+      const verses = await readOfflineBiblePassage(ref, getPrimaryBibleId() ?? undefined);
       if (!verses) {
         notify.error("Não encontrei esse texto na Bíblia baixada");
         return;
@@ -385,8 +387,7 @@ export function SidebarHighlightedHtml({
                 location: {
                   bookNumber: view.verses[0].bookOrder,
                   chapterNumber: verseMark.chapter,
-                  keySymbol: "nwtsty",
-                  mepsLanguage: null,
+                  ...primaryBibleMarkIdentity(),
                   issueTagNumber: null,
                   mepsDocumentId: null,
                   track: null,
@@ -414,8 +415,7 @@ export function SidebarHighlightedHtml({
                 location: {
                   bookNumber: view.verses[0].bookOrder,
                   chapterNumber: view.span.chapter,
-                  keySymbol: "nwtsty",
-                  mepsLanguage: null,
+                  ...primaryBibleMarkIdentity(),
                   issueTagNumber: null,
                   mepsDocumentId: null,
                   track: null,

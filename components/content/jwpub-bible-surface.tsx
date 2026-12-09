@@ -31,12 +31,15 @@ import { BibleStudyTabs, type BibleStudyTab } from "./bible-study-panel";
 import { BiblePassageText, type BiblePassageSpan } from "./bible-passage-text";
 import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
 import { Button } from "@/components/ui/button";
+import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 import { useBiblePassageHighlights, type PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { useKeepScroll } from "@/hooks/use-keep-scroll";
 import { BibleVerseSkeleton } from "./reference-surface-skeleton";
 
 /** The Bible's 66 books never change within a session — see the effect that fills this for why it isn't just component state. */
-let BIBLE_BOOKS_CACHE: BibleBook[] | null = null;
+const BIBLE_BOOKS_CACHE = new Map<string, BibleBook[]>();
+const EMPTY_BOOKS: BibleBook[] = [];
 
 interface JwpubBibleSurfaceProps {
   open: boolean;
@@ -257,16 +260,20 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
   // node_modules/next/dist/docs/01-app/02-guides/server-actions.md), the
   // verse the user actually asked for sat waiting behind a list of book
   // names. That alone doubled the perceived open time.
-  const [books, setBooks] = useState<BibleBook[]>(BIBLE_BOOKS_CACHE ?? []);
+  const bibleId = usePrimaryBibleId();
+  const booksKey = bibleId ?? "-";
+  const [fetchedBooks, setFetchedBooks] = useState<{ key: string; list: BibleBook[] } | null>(null);
+  const books = fetchedBooks?.key === booksKey ? fetchedBooks.list : (BIBLE_BOOKS_CACHE.get(booksKey) ?? EMPTY_BOOKS);
   useEffect(() => {
-    // The cache is read by this state's initializer, so reaching here means
-    // it was still empty when the panel mounted.
+    // The cache is read while rendering, so reaching here means it was still
+    // empty when the panel mounted (or the Bible being read changed).
     if (!open || viewBookOrder === null || books.length > 0) return;
-    void listBibleBooks().then((result) => {
-      BIBLE_BOOKS_CACHE = result.books ?? [];
-      setBooks(BIBLE_BOOKS_CACHE);
+    void listBibleBooks(bibleId).then((result) => {
+      const list = result.books ?? [];
+      BIBLE_BOOKS_CACHE.set(booksKey, list);
+      setFetchedBooks({ key: booksKey, list });
     });
-  }, [open, viewBookOrder, books.length]);
+  }, [open, viewBookOrder, books.length, bibleId, booksKey]);
 
   /*
    * Study-tab data is fetched per tab, not all four at once.
@@ -306,7 +313,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
         ? { chapter: real[0].chapter, from: real[0].verse as number, to: real[real.length - 1].verse as number }
         : null;
     setDisplayLoading(true);
-    void getBibleChapterVerses(viewBookOrder, viewChapter).then((result) => {
+    void getBibleChapterVerses(viewBookOrder, viewChapter, bibleId).then((result) => {
       if (result.verses) {
         setDisplayVerses(result.verses);
         setContext({ previous, focus });
@@ -323,7 +330,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
         }, 80);
       }
     });
-  }, [viewBookOrder, viewChapter, displayVerses, contentRef]);
+  }, [viewBookOrder, viewChapter, displayVerses, contentRef, bibleId]);
 
   const closeContext = useCallback(() => {
     if (!context) return;
@@ -340,19 +347,20 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     setDisplayError(null);
     setOpenHighlight(null);
     setDraft(null);
-    void getBibleVerseRange(bookOrder, chapter, verse, verse).then((result) => {
+    void getBibleVerseRange(bookOrder, chapter, verse, verse, bibleId).then((result) => {
       setDisplayVerses(result.verses ?? null);
       setDisplayError(result.error ?? null);
       setTabSelectedVerse(verse);
       setDisplayLoading(false);
     });
-  }, []);
+  }, [bibleId]);
 
   const studyParams = {
     bookOrder: viewBookOrder,
     chapter: viewChapter,
     selectedVerse: tabSelectedVerse,
     verseRange: scopeRange,
+    translationId: bibleId,
   };
   const { refs, refsLoading, refsTruncated, refsSource, setRefsSource } = useBibleCrossReferences({
     ...studyParams,
@@ -532,8 +540,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
                 location: {
                   bookNumber: viewBookOrder,
                   chapterNumber: draft.span.chapter,
-                  keySymbol: "nwtsty",
-                  mepsLanguage: null,
+                  ...primaryBibleMarkIdentity(),
                   issueTagNumber: null,
                   mepsDocumentId: null,
                   track: null,
@@ -584,8 +591,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
                       location: {
                         bookNumber: viewBookOrder,
                         chapterNumber: shown.chapter,
-                        keySymbol: "nwtsty",
-                        mepsLanguage: null,
+                        ...primaryBibleMarkIdentity(),
                         issueTagNumber: null,
                         mepsDocumentId: null,
                         track: null,

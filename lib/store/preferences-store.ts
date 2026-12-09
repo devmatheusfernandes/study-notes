@@ -13,6 +13,12 @@ interface PreferencesStore {
   highlightLabels: Record<string, string>;
   /** An empty label clears it. */
   setHighlightLabel: (colorIndex: number, label: string) => void;
+  /** Bibles the user has added, or null while it's unknown (an account from before translations: it has the Portuguese Study Bible — see `useBibleLibrary`). Follows the account. */
+  bibleLibrary: string[] | null;
+  primaryBible: string | null;
+  /** True once the account's own answer has been read, so a brand-new account never flashes the legacy default. */
+  bibleResolved: boolean;
+  setBibleLibrary: (library: string[], primary?: string | null) => void;
   /** The note's list of headings, kept open beside the text. Client-only, per device (it depends on the screen). */
   showOutline: boolean;
   setShowOutline: (showOutline: boolean) => void;
@@ -46,6 +52,15 @@ export const usePreferencesStore = create<PreferencesStore>()(
         // Offline: it stays on this device.
         void updateUserPreferences({ highlightLabels }).catch(() => {});
       },
+      bibleLibrary: null,
+      primaryBible: null,
+      bibleResolved: false,
+      setBibleLibrary: (bibleLibrary, primary) => {
+        const primaryBible =
+          primary !== undefined ? primary : bibleLibrary.includes(get().primaryBible ?? "") ? get().primaryBible : (bibleLibrary[0] ?? null);
+        set({ bibleLibrary, primaryBible, bibleResolved: true });
+        void updateUserPreferences({ bibleLibrary, ...(primaryBible ? { primaryBible } : {}) }).catch(() => {});
+      },
       // On by default: a stylus is the common reason to open the pen at all, and with it off a resting palm draws.
       penOnly: true,
       rsvpWpm: 300,
@@ -76,6 +91,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
           viewMode: prefs.viewMode ?? state.viewMode,
           selectedSourceFilters: prefs.selectedSourceFilters ?? state.selectedSourceFilters,
           highlightLabels: prefs.highlightLabels ?? state.highlightLabels,
+          bibleLibrary: prefs.bibleLibrary ?? null,
+          primaryBible: prefs.primaryBible ?? null,
+          bibleResolved: true,
         }));
       },
     }),

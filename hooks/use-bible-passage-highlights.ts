@@ -6,18 +6,20 @@ import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import { JW_MARKS_CHANGED_EVENT, useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { queueCreateHighlight, queueDeleteHighlight } from "@/lib/offline/jwlibrary-mutations";
 import { loadStudyData, peekStudyCache, prefetchStudyData, storeStudyData, studyCacheKey } from "@/lib/cache/study-cache";
+import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
+import { getPrimaryBibleId } from "@/lib/bible/primary";
 import { mergeHighlightRange } from "@/lib/highlight-merge";
 import type { BiblePassageSpan } from "@/components/content/bible-passage-text";
 
 export type PassageHighlight = BibleVerseHighlight & { chapter: number };
 
-/** Where a mark or note on a Bible chapter is filed — "nwtsty", as in the /bible reader. */
+/** Where a mark or note on a Bible chapter is filed — under the Bible being read, as in the /bible reader. */
 export function bibleLocation(bookOrder: number, chapter: number) {
   return {
     bookNumber: bookOrder,
     chapterNumber: chapter,
-    keySymbol: "nwtsty",
-    mepsLanguage: null,
+    ...primaryBibleMarkIdentity(),
     issueTagNumber: null,
     mepsDocumentId: null,
     track: null,
@@ -26,10 +28,10 @@ export function bibleLocation(bookOrder: number, chapter: number) {
 }
 
 /** One chapter's marks and notes, after whatever the outbox still holds has been sent (the server only knows what it has). */
-async function fetchChapterHighlights(bookOrder: number, chapter: number) {
+async function fetchChapterHighlights(bookOrder: number, chapter: number, translationId?: string) {
   try {
     if (useJwOutbox.getState().ops.length > 0) await useJwOutbox.getState().sync();
-    const { highlights, error } = await getBibleChapterHighlights(bookOrder, chapter);
+    const { highlights, error } = await getBibleChapterHighlights(bookOrder, chapter, translationId);
     return highlights ? { data: highlights } : { error: error ?? "Sem destaques." };
   } catch {
     return { error: "Offline" }; // Offline — whatever is on screen stays.
@@ -45,6 +47,7 @@ const MAX_PREFETCHED_CHAPTERS = 30;
  * Server Actions run one by one, so a burst would make whatever the reader taps next wait behind it.
  */
 export function prefetchBibleHighlights(chapters: { bookOrder: number; chapter: number }[]) {
+  const bibleId = getPrimaryBibleId() ?? undefined;
   const todo = [...new Map(chapters.map((c) => [`${c.bookOrder}:${c.chapter}`, c] as const)).entries()]
     .filter(([key]) => !prefetched.has(key))
     .slice(0, MAX_PREFETCHED_CHAPTERS);
@@ -55,7 +58,9 @@ export function prefetchBibleHighlights(chapters: { bookOrder: number; chapter: 
     const entry = todo[index++];
     if (!entry) return;
     const { bookOrder, chapter } = entry[1];
-    prefetchStudyData(studyCacheKey("highlights", bookOrder, chapter), () => fetchChapterHighlights(bookOrder, chapter));
+    prefetchStudyData(studyCacheKey("highlights", bookOrder, chapter, bibleId), () =>
+      fetchChapterHighlights(bookOrder, chapter, bibleId)
+    );
     setTimeout(step, 300);
   };
   setTimeout(step, 1500);
@@ -66,6 +71,7 @@ export function prefetchBibleHighlights(chapters: { bookOrder: number; chapter: 
  * it quietly keeps whatever is on screen, like useDocumentHighlights.
  */
 export function useBiblePassageHighlights(verses: BibleVerseRow[] | null) {
+  const bibleId = usePrimaryBibleId();
   // "book:chapter" for each chapter in the passage — a string, so a new array of the same passage doesn't refetch.
   const chaptersKey = [...new Set((verses ?? []).map((v) => `${v.bookOrder}:${v.chapter}`))].join(",");
   // Seeded from memory so a chapter already seen this session shows its marks on the first frame.
@@ -73,7 +79,7 @@ export function useBiblePassageHighlights(verses: BibleVerseRow[] | null) {
     const seeded: Record<string, BibleVerseHighlight[]> = {};
     for (const key of chaptersKey.split(",").filter(Boolean)) {
       const [bookOrder, chapter] = key.split(":").map(Number);
-      const cached = peekStudyCache<BibleVerseHighlight[]>(studyCacheKey("highlights", bookOrder, chapter));
+      const cached = peekStudyCache<BibleVerseHighlight[]>(studyCacheKey("highlights", bookOrder, chapter, bibleId));
       if (cached) seeded[key] = cached;
     }
     return seeded;
@@ -88,26 +94,26 @@ export function useBiblePassageHighlights(verses: BibleVerseRow[] | null) {
       // Stale-while-revalidate (memory → IndexedDB → server): what was seen before paints at once, and the
       // server's copy replaces it only if it differs. The request itself is dispatched right away — Server
       // Actions run one at a time, so anything awaited first lets the study tabs' requests queue ahead of it.
-      const fetcher = () => fetchChapterHighlights(bookOrder, chapter);
+      const fetcher = () => fetchChapterHighlights(bookOrder, chapter, bibleId);
       const apply = (next: BibleVerseHighlight[] | undefined) => {
         if (!cancelled && next) setByChapter((prev) => ({ ...prev, [key]: next }));
       };
       // A refresh means the marks just changed: read the server, not the cache.
       if (version > 0) void fetcher().then((result) => apply(result.data));
-      else loadStudyData<BibleVerseHighlight[]>(studyCacheKey("highlights", bookOrder, chapter), fetcher, apply);
+      else loadStudyData<BibleVerseHighlight[]>(studyCacheKey("highlights", bookOrder, chapter, bibleId), fetcher, apply);
     }
     return () => {
       cancelled = true;
     };
-  }, [chaptersKey, version]);
+  }, [chaptersKey, version, bibleId]);
 
   // Local edits (a new mark, a saved note) are what the next open should paint first.
   useEffect(() => {
     for (const [key, list] of Object.entries(byChapter)) {
       const [bookOrder, chapter] = key.split(":").map(Number);
-      storeStudyData(studyCacheKey("highlights", bookOrder, chapter), list);
+      storeStudyData(studyCacheKey("highlights", bookOrder, chapter, bibleId), list);
     }
-  }, [byChapter]);
+  }, [byChapter, bibleId]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 

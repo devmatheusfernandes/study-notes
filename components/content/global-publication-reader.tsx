@@ -1,5 +1,6 @@
 "use client";
 
+import { BibleVerseText } from "./bible-verse-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ import {
 } from "@/app/(app)/global-publications-actions";
 import { getChapter, resolveJwpubReferences } from "@/app/(app)/jwpub-actions";
 import { getBibleVersesBatch, type BibleVerseRow } from "@/app/(app)/bible-actions";
+import { getPrimaryBibleId } from "@/lib/bible/primary";
 import { useOpenPublicationSource } from "@/hooks/use-open-publication-source";
 import { isResearchGuideIntroduction, isResearchGuideTopic } from "@/lib/bible/research-guide-topics";
 import { RsvpButton } from "@/components/content/rsvp-button";
@@ -461,10 +463,16 @@ function PublicationArticle({
 
       if (data.jwpubBibleFirst && data.jwpubBibleLast) {
         event.preventDefault();
+        const bibleId = getPrimaryBibleId();
+        if (!bibleId) {
+          setPanel({ kind: "bible", verses: [], error: "Nenhuma Bíblia adicionada. Adicione uma em Configurações." });
+          return;
+        }
         setPanel({ kind: "bible", verses: null, error: null });
-        void getBibleVersesBatch([
-          { firstVerseId: Number(data.jwpubBibleFirst), lastVerseId: Number(data.jwpubBibleLast) },
-        ]).then((result) => {
+        void getBibleVersesBatch(
+          [{ firstVerseId: Number(data.jwpubBibleFirst), lastVerseId: Number(data.jwpubBibleLast) }],
+          bibleId
+        ).then((result) => {
           setPanel({ kind: "bible", verses: result.verses ?? [], error: result.error ?? null });
         });
       }
@@ -559,7 +567,7 @@ function PublicationArticle({
                   {v.verse !== null && (
                     <span className="mr-1.5 font-mono text-[11px] text-accent">{v.verse}</span>
                   )}
-                  {v.text}
+                  <BibleVerseText text={v.text} markers={v.markers} />
                 </p>
               ))}
             </div>

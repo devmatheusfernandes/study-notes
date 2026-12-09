@@ -38,9 +38,11 @@ interface CommonParams {
   verseRange?: VerseRange | null;
   /** Nothing is fetched while this is false. */
   enabled: boolean;
+  /** The Bible whose footnotes, study notes and references are read. Null/omitted = the Portuguese Study Bible. */
+  translationId?: string | null;
 }
 
-export function useBibleCrossReferences({ bookOrder, chapter, selectedVerse, verseRange = null, enabled }: CommonParams) {
+export function useBibleCrossReferences({ bookOrder, chapter, selectedVerse, verseRange = null, enabled, translationId = null }: CommonParams) {
   const rangeFrom = verseRange?.from ?? null;
   const rangeTo = verseRange?.to ?? null;
   const [refs, setRefs] = useState<(CrossReference & { verse: number | null })[]>([]);
@@ -56,7 +58,7 @@ export function useBibleCrossReferences({ bookOrder, chapter, selectedVerse, ver
     });
 
     const perVerse = (verses: number[]) =>
-      Promise.all(verses.map((verse) => getVerseCrossReferences(bookOrder, chapter, verse, refsSource))).then((results) => ({
+      Promise.all(verses.map((verse) => getVerseCrossReferences(bookOrder, chapter, verse, refsSource, translationId ?? undefined))).then((results) => ({
         refs: results.flatMap((result, i) => (result.refs ?? []).map((ref) => ({ ...ref, verse: verses[i] }))),
         truncated: false,
       }));
@@ -67,7 +69,7 @@ export function useBibleCrossReferences({ bookOrder, chapter, selectedVerse, ver
     } else if (rangeFrom !== null && rangeTo !== null && rangeTo - rangeFrom < MAX_PER_VERSE_REQUESTS) {
       request = perVerse(Array.from({ length: rangeTo - rangeFrom + 1 }, (_, i) => rangeFrom + i));
     } else {
-      request = getChapterCrossReferences(bookOrder, chapter, refsSource).then((result) => ({
+      request = getChapterCrossReferences(bookOrder, chapter, refsSource, translationId ?? undefined).then((result) => ({
         ...result,
         refs: result.refs?.filter((ref) => inVerseScope(ref.verse ?? null, null, verseRange)),
       }));
@@ -83,7 +85,7 @@ export function useBibleCrossReferences({ bookOrder, chapter, selectedVerse, ver
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- verseRange is represented by rangeFrom/rangeTo
-  }, [enabled, selectedVerse, rangeFrom, rangeTo, refsSource, bookOrder, chapter]);
+  }, [enabled, selectedVerse, rangeFrom, rangeTo, refsSource, bookOrder, chapter, translationId]);
 
   return { refs, refsLoading: isLoadingRefs, refsTruncated, refsSource, setRefsSource };
 }
@@ -100,15 +102,15 @@ interface ResearchGuideData {
 
 // Module-level (not inline) so their identity is stable across renders and the
 // hooks below can list them as effect dependencies.
-async function fetchStudyContent(bookOrder: number, chapter: number): Promise<StudyResult<StudyContent>> {
-  const result = await getChapterStudyContent(bookOrder, chapter);
+async function fetchStudyContent(bookOrder: number, chapter: number, translationId?: string): Promise<StudyResult<StudyContent>> {
+  const result = await getChapterStudyContent(bookOrder, chapter, translationId);
   if (result.error) return { error: result.error };
   return { data: { footnotes: result.footnotes ?? [], studyNotes: result.studyNotes ?? [] } };
 }
 
 /** `[verse id, verse number]` pairs — local-first (IndexedDB when the Bible is downloaded), and tiny, so cached on its own. */
-async function fetchVerseNumbers(bookOrder: number, chapter: number): Promise<StudyResult<[number, number | null][]>> {
-  const result = await loadBibleChapterVerses(bookOrder, chapter);
+async function fetchVerseNumbers(bookOrder: number, chapter: number, translationId?: string): Promise<StudyResult<[number, number | null][]>> {
+  const result = await loadBibleChapterVerses(bookOrder, chapter, translationId);
   if (result.error || !result.verses) return { error: result.error ?? "Capítulo indisponível." };
   return { data: result.verses.map((v) => [v.id, v.verse] as [number, number | null]) };
 }
@@ -133,7 +135,9 @@ interface ChapterDataParams<T> {
   bookOrder: number | null;
   chapter: number | null;
   enabled: boolean;
-  fetcher: (bookOrder: number, chapter: number) => Promise<StudyResult<T>>;
+  fetcher: (bookOrder: number, chapter: number, translationId?: string) => Promise<StudyResult<T>>;
+  /** Set for datasets that depend on the Bible being read (study notes, verse numbers); left out for videos and the research guide, which don't. */
+  translationId?: string | null;
 }
 
 /**
@@ -145,8 +149,8 @@ interface ChapterDataParams<T> {
  * `data` keeps the previous chapter's value until the new one settles (same as
  * the effect-driven hooks this replaced) — callers gate on `loading`.
  */
-function useChapterData<T>({ kind, bookOrder, chapter, enabled, fetcher }: ChapterDataParams<T>) {
-  const key = enabled && bookOrder !== null && chapter !== null ? studyCacheKey(kind, bookOrder, chapter) : null;
+function useChapterData<T>({ kind, bookOrder, chapter, enabled, fetcher, translationId = null }: ChapterDataParams<T>) {
+  const key = enabled && bookOrder !== null && chapter !== null ? studyCacheKey(kind, bookOrder, chapter, translationId) : null;
   const [state, setState] = useState<{ key: string; data: T | undefined } | null>(null);
 
   // Read during render so a chapter that is already in memory paints on the
@@ -161,7 +165,7 @@ function useChapterData<T>({ kind, bookOrder, chapter, enabled, fetcher }: Chapt
     let cancelled = false;
     loadStudyData<T>(
       key,
-      () => fetcher(bookOrder, chapter),
+      () => fetcher(bookOrder, chapter, translationId ?? undefined),
       (next) => {
         if (!cancelled) setState({ key, data: next });
       }
@@ -169,23 +173,25 @@ function useChapterData<T>({ kind, bookOrder, chapter, enabled, fetcher }: Chapt
     return () => {
       cancelled = true;
     };
-  }, [key, bookOrder, chapter, fetcher]);
+  }, [key, bookOrder, chapter, fetcher, translationId]);
 
   // Reading forward is the common case: warm the next chapter once this one is on screen.
   useEffect(() => {
     if (!settled || bookOrder === null || chapter === null) return;
     const timer = setTimeout(() => {
-      prefetchStudyData<T>(studyCacheKey(kind, bookOrder, chapter + 1), () => fetcher(bookOrder, chapter + 1));
+      prefetchStudyData<T>(studyCacheKey(kind, bookOrder, chapter + 1, translationId), () =>
+        fetcher(bookOrder, chapter + 1, translationId ?? undefined)
+      );
     }, PREFETCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [settled, kind, bookOrder, chapter, fetcher]);
+  }, [settled, kind, bookOrder, chapter, fetcher, translationId]);
 
   return { data, loading };
 }
 
 /** A chapter's footnotes and study notes alone — what the reading pane needs for its in-text markers. */
-export function useChapterStudyContent({ bookOrder, chapter, enabled }: Pick<CommonParams, "bookOrder" | "chapter" | "enabled">) {
-  const { data, loading } = useChapterData({ kind: "study", bookOrder, chapter, enabled, fetcher: fetchStudyContent });
+export function useChapterStudyContent({ bookOrder, chapter, enabled, translationId = null }: Pick<CommonParams, "bookOrder" | "chapter" | "enabled" | "translationId">) {
+  const { data, loading } = useChapterData({ kind: "study", bookOrder, chapter, enabled, fetcher: fetchStudyContent, translationId });
   return { footnotes: data?.footnotes ?? EMPTY_FOOTNOTES, studyNotes: data?.studyNotes ?? EMPTY_STUDY_NOTES, loading };
 }
 
@@ -201,11 +207,11 @@ const EMPTY_GUIDE_EXTRACTS: ResearchGuideData["extracts"] = {};
  * useChapterStudyContent, which fetches unconditionally to feed the reading
  * pane's markers.
  */
-export function useBibleFootnotesAndStudyNotes({ bookOrder, chapter, selectedVerse, verseRange = null, enabled }: CommonParams) {
+export function useBibleFootnotesAndStudyNotes({ bookOrder, chapter, selectedVerse, verseRange = null, enabled, translationId = null }: CommonParams) {
   const rangeFrom = verseRange?.from ?? null;
   const rangeTo = verseRange?.to ?? null;
-  const study = useChapterData({ kind: "study", bookOrder, chapter, enabled, fetcher: fetchStudyContent });
-  const verseNumbers = useChapterData({ kind: "verse-numbers", bookOrder, chapter, enabled, fetcher: fetchVerseNumbers });
+  const study = useChapterData({ kind: "study", bookOrder, chapter, enabled, fetcher: fetchStudyContent, translationId });
+  const verseNumbers = useChapterData({ kind: "verse-numbers", bookOrder, chapter, enabled, fetcher: fetchVerseNumbers, translationId });
 
   const footnotes = study.data?.footnotes ?? EMPTY_FOOTNOTES;
   const studyNotes = study.data?.studyNotes ?? EMPTY_STUDY_NOTES;

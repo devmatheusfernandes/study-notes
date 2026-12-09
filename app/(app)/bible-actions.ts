@@ -6,6 +6,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { unstable_cache } from "next/cache";
 import { BIBLE_REFERENCE_CACHE_OPTIONS } from "@/lib/bible/reference-cache";
 import type { BibleVerseMarker } from "@/lib/bible/verse-markers";
+import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
+
+/**
+ * Every read below takes the translation to read (the caller's primary Bible)
+ * and defaults to the Portuguese Study Bible, so a caller that hasn't been
+ * taught about translations yet keeps working. The id is only shape-checked
+ * here: these tables are public reference content, so an unknown id just
+ * matches no rows.
+ */
+function translationOf(id: string | undefined): string {
+  return id && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? id : DEFAULT_BIBLE_ID;
+}
 
 export interface BibleVerseRow {
   id: number;
@@ -25,7 +37,8 @@ const MAX_RANGE = 200; // generous upper bound — a citation is never a whole b
 /** Resolves a jwpub bible citation's verse range against public.bible_verses. */
 export async function getBibleVerses(
   firstVerseId: number,
-  lastVerseId: number
+  lastVerseId: number,
+  translationId?: string
 ): Promise<{ verses?: BibleVerseRow[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -42,7 +55,8 @@ export async function getBibleVerses(
 
   const { data, error } = await supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .gte("id", firstVerseId)
     .lte("id", lastVerseId)
     .order("id", { ascending: true });
@@ -59,6 +73,7 @@ export async function getBibleVerses(
       verse: row.verse,
       text: row.text,
       isSuperscription: row.is_superscription,
+      markers: (row.markers as BibleVerseMarker[] | null) ?? null,
     })),
   };
 }
@@ -71,7 +86,8 @@ export async function getBibleVerses(
  * under a Server Action's response cap.
  */
 export async function getBibleDownloadSlice(
-  afterId: number
+  afterId: number,
+  translationId?: string
 ): Promise<{ verses?: BibleVerseRow[]; done?: boolean; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -83,6 +99,7 @@ export async function getBibleDownloadSlice(
   const { data, error } = await supabase
     .from("bible_verses")
     .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .gt("id", afterId)
     .order("id", { ascending: true })
     .limit(PAGE);
@@ -116,7 +133,8 @@ const MAX_BATCH_RANGES = 100; // a heavily cross-referenced chapter still stays 
  * reference already on screen is a cache hit instead of a fresh round trip.
  */
 export async function getBibleVersesBatch(
-  ranges: { firstVerseId: number; lastVerseId: number }[]
+  ranges: { firstVerseId: number; lastVerseId: number }[],
+  translationId?: string
 ): Promise<{ verses?: BibleVerseRow[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -140,7 +158,8 @@ export async function getBibleVersesBatch(
 
   const { data, error } = await supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .or(filters.join(","))
     .order("id", { ascending: true });
 
@@ -155,6 +174,7 @@ export async function getBibleVersesBatch(
       verse: row.verse,
       text: row.text,
       isSuperscription: row.is_superscription,
+      markers: (row.markers as BibleVerseMarker[] | null) ?? null,
     })),
   };
 }
@@ -168,7 +188,8 @@ export async function getBibleVersesBatch(
 export async function getBibleVerseByReference(
   bookNumber: number,
   chapter: number,
-  verse: number | null
+  verse: number | null,
+  translationId?: string
 ): Promise<{ verse?: BibleVerseRow; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -176,7 +197,8 @@ export async function getBibleVerseByReference(
 
   let query = supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookNumber)
     .eq("chapter", chapter);
 
@@ -196,6 +218,7 @@ export async function getBibleVerseByReference(
       verse: data.verse,
       text: data.text,
       isSuperscription: data.is_superscription,
+      markers: (data.markers as BibleVerseMarker[] | null) ?? null,
     },
   };
 }
@@ -203,7 +226,8 @@ export async function getBibleVerseByReference(
 /** Every verse (including any superscription row) of one chapter — the core "load a whole chapter" query for components/content/bible-reader.tsx, which neither getBibleVerses (id-range) nor getBibleVerseByReference (single verse) serve. */
 export async function getBibleChapterVerses(
   bookOrder: number,
-  chapter: number
+  chapter: number,
+  translationId?: string
 ): Promise<{ verses?: BibleVerseRow[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -212,6 +236,7 @@ export async function getBibleChapterVerses(
   const { data, error } = await supabase
     .from("bible_verses")
     .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .eq("chapter", chapter)
     .order("id", { ascending: true });
@@ -259,20 +284,24 @@ export async function getVerseCrossReferences(
   bookOrder: number,
   chapter: number,
   verse: number,
-  source: CrossReferenceSource = "nwt"
+  source: CrossReferenceSource = "nwt",
+  translationId?: string
 ): Promise<{ refs?: CrossReference[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("bible_cross_references")
     .select("rank, marker, ref_book_order, ref_chapter, ref_start_verse, ref_end_verse")
     .eq("book_order", bookOrder)
     .eq("chapter", chapter)
     .eq("verse", verse)
-    .eq("source", source)
-    .order("rank", { ascending: true });
+    .eq("source", source);
+  // Only the official marginal references belong to a translation; the
+  // extended set is per verse and valid for all of them.
+  if (source === "nwt") query = query.eq("translation_id", translationOf(translationId));
+  const { data, error } = await query.order("rank", { ascending: true });
 
   if (error) return { error: "Não foi possível carregar as referências." };
 
@@ -302,18 +331,21 @@ const CHAPTER_REFS_LIMIT = 400;
 export async function getChapterCrossReferences(
   bookOrder: number,
   chapter: number,
-  source: CrossReferenceSource = "nwt"
+  source: CrossReferenceSource = "nwt",
+  translationId?: string
 ): Promise<{ refs?: (CrossReference & { verse: number | null })[]; truncated?: boolean; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("bible_cross_references")
     .select("verse, rank, marker, ref_book_order, ref_chapter, ref_start_verse, ref_end_verse")
     .eq("book_order", bookOrder)
     .eq("chapter", chapter)
-    .eq("source", source)
+    .eq("source", source);
+  if (source === "nwt") query = query.eq("translation_id", translationOf(translationId));
+  const { data, error } = await query
     .order("verse", { ascending: true, nullsFirst: true })
     .order("rank", { ascending: true })
     .limit(CHAPTER_REFS_LIMIT);
@@ -370,7 +402,8 @@ export interface BibleStudyNote {
  */
 export async function getChapterStudyContent(
   bookOrder: number,
-  chapter: number
+  chapter: number,
+  translationId?: string
 ): Promise<{ footnotes?: BibleFootnote[]; studyNotes?: BibleStudyNote[]; error?: string }> {
   if (!Number.isFinite(bookOrder) || !Number.isFinite(chapter)) return { error: "Capítulo inválido." };
 
@@ -379,7 +412,7 @@ export async function getChapterStudyContent(
   if (!userId) return { error: "Sessão expirada." };
 
   try {
-    return await loadChapterStudyContent(bookOrder, chapter);
+    return await loadChapterStudyContent(bookOrder, chapter, translationOf(translationId));
   } catch {
     return { error: "Não foi possível carregar o conteúdo de estudo." };
   }
@@ -387,18 +420,24 @@ export async function getChapterStudyContent(
 
 /** Public reference content, identical for every user — served from the shared server cache (lib/bible/reference-cache.ts). */
 const loadChapterStudyContent = unstable_cache(
-  async (bookOrder: number, chapter: number): Promise<{ footnotes: BibleFootnote[]; studyNotes: BibleStudyNote[] }> => {
+  async (
+    bookOrder: number,
+    chapter: number,
+    translationId: string
+  ): Promise<{ footnotes: BibleFootnote[]; studyNotes: BibleStudyNote[] }> => {
     const admin = createAdminClient();
     const [footnotesResult, studyNotesResult] = await Promise.all([
       admin
         .from("bible_footnotes")
         .select("id, verse_id, footnote_index, content_html")
+        .eq("translation_id", translationId)
         .eq("book_order", bookOrder)
         .eq("chapter", chapter)
         .order("footnote_index", { ascending: true }),
       admin
         .from("bible_study_notes")
         .select("id, verse, label_html, content_html")
+        .eq("translation_id", translationId)
         .eq("book_order", bookOrder)
         .eq("chapter", chapter)
         .order("verse", { ascending: true }),
@@ -448,7 +487,8 @@ export interface BibleOutlineNode {
  * this ever gains a source with finer granularity.
  */
 export async function getBookOutline(
-  bookOrder: number
+  bookOrder: number,
+  translationId?: string
 ): Promise<{ nodes?: BibleOutlineNode[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -457,6 +497,7 @@ export async function getBookOutline(
   const { data, error } = await supabase
     .from("bible_outline")
     .select("id, parent_id, level, begin_chapter, begin_verse, end_chapter, end_verse, title")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .order("id", { ascending: true });
 
@@ -481,7 +522,8 @@ export async function getBibleVerseRange(
   bookOrder: number,
   chapter: number,
   startVerse: number,
-  endVerse: number | null
+  endVerse: number | null,
+  translationId?: string
 ): Promise<{ verses?: BibleVerseRow[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -489,7 +531,8 @@ export async function getBibleVerseRange(
 
   let query = supabase
     .from("bible_verses")
-    .select("id, book, book_order, chapter, verse, text, is_superscription")
+    .select("id, book, book_order, chapter, verse, text, is_superscription, markers")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .eq("chapter", chapter);
   query = endVerse ? query.gte("verse", startVerse).lte("verse", endVerse) : query.eq("verse", startVerse);
@@ -508,6 +551,7 @@ export async function getBibleVerseRange(
       verse: row.verse,
       text: row.text,
       isSuperscription: row.is_superscription,
+      markers: (row.markers as BibleVerseMarker[] | null) ?? null,
     })),
   };
 }
@@ -528,7 +572,7 @@ export interface BibleBook {
  * the old dedupe-after-fetch approach silently returned Genesis only
  * (confirmed empirically: the /bible book grid showed just "GE").
  */
-export async function listBibleBooks(): Promise<{ books?: BibleBook[]; error?: string }> {
+export async function listBibleBooks(translationId?: string): Promise<{ books?: BibleBook[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
@@ -536,6 +580,7 @@ export async function listBibleBooks(): Promise<{ books?: BibleBook[]; error?: s
   const { data, error } = await supabase
     .from("bible_verses")
     .select("book, book_order")
+    .eq("translation_id", translationOf(translationId))
     .eq("chapter", 1)
     .eq("verse", 1)
     .order("book_order", { ascending: true });
@@ -553,7 +598,7 @@ export async function listBibleBooks(): Promise<{ books?: BibleBook[]; error?: s
 }
 
 /** Highest chapter number in a book — enough to render a "Capítulo 1..N" select. */
-export async function getBibleChapterCount(bookOrder: number): Promise<{ count?: number; error?: string }> {
+export async function getBibleChapterCount(bookOrder: number, translationId?: string): Promise<{ count?: number; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
@@ -561,6 +606,7 @@ export async function getBibleChapterCount(bookOrder: number): Promise<{ count?:
   const { data, error } = await supabase
     .from("bible_verses")
     .select("chapter")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .order("chapter", { ascending: false })
     .limit(1)
@@ -573,7 +619,8 @@ export async function getBibleChapterCount(bookOrder: number): Promise<{ count?:
 /** Highest verse number in a chapter (superscriptions excluded — they aren't a pickable verse). */
 export async function getBibleVerseCount(
   bookOrder: number,
-  chapter: number
+  chapter: number,
+  translationId?: string
 ): Promise<{ count?: number; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -582,6 +629,7 @@ export async function getBibleVerseCount(
   const { data, error } = await supabase
     .from("bible_verses")
     .select("verse")
+    .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .eq("chapter", chapter)
     .eq("is_superscription", false)
@@ -607,7 +655,7 @@ export interface BibleAppendixHeader {
  * section's articles (a plain `<ol>` of links). Rendering the header IS the
  * table of contents; no separate "list of titles" query is needed.
  */
-export async function listBibleAppendixHeaders(): Promise<{ headers?: BibleAppendixHeader[]; error?: string }> {
+export async function listBibleAppendixHeaders(translationId?: string): Promise<{ headers?: BibleAppendixHeader[]; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
@@ -615,6 +663,7 @@ export async function listBibleAppendixHeaders(): Promise<{ headers?: BibleAppen
   const { data, error } = await supabase
     .from("bible_appendices")
     .select("meps_document_id, appendix_letter, title")
+    .eq("translation_id", translationOf(translationId))
     .eq("section", "header")
     .order("appendix_letter", { ascending: true });
 
@@ -646,7 +695,8 @@ export interface BibleAppendix {
  * themselves (e.g. every article's header links back to its section index).
  */
 export async function getBibleAppendix(
-  mepsDocumentId: number
+  mepsDocumentId: number,
+  translationId?: string
 ): Promise<{ appendix?: BibleAppendix; error?: string }> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -655,6 +705,7 @@ export async function getBibleAppendix(
   const { data, error } = await supabase
     .from("bible_appendices")
     .select("meps_document_id, appendix_letter, section, title, content_html")
+    .eq("translation_id", translationOf(translationId))
     .eq("meps_document_id", mepsDocumentId)
     .maybeSingle();
 

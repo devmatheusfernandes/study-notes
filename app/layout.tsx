@@ -7,6 +7,7 @@ import { DeviceListener } from "@/components/providers/device-listener";
 import { SwUpdateListener } from "@/components/providers/sw-update-listener";
 import { UpdateToast } from "@/components/providers/update-toast";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { ACCENT_INIT_SCRIPT } from "@/lib/accent";
 import "./globals.css";
 
 const caprasimo = Caprasimo({
@@ -81,6 +82,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${caprasimo.variable} ${figtree.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Applies the saved colour theme before first paint (lib/accent.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: ACCENT_INIT_SCRIPT }} />
+      </head>
       <body
         // Anecdotally keeps Chrome's "Touch to Search" long-press banner
         // from covering the UI on some Android/Chrome versions — no

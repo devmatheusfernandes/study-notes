@@ -2,6 +2,7 @@ import "server-only";
 import type OpenAI from "openai";
 import type { createClient } from "@/lib/supabase/server";
 import { BIBLE_BOOK_NAMES_PT, findBibleReferenceOccurrences, findBibleReferencesInNote } from "@/lib/bible/parse-reference";
+import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
 import { parseVttToSegments } from "@/lib/video/video-utils";
 import { stripHtmlTags } from "./chunker";
 import { generateSingleEmbedding } from "./openai";
@@ -387,6 +388,7 @@ async function lookupBibleReference(
         ? supabase
             .from("bible_verses")
             .select("verse, text")
+            .eq("translation_id", DEFAULT_BIBLE_ID)
             .eq("book_order", ref.bookOrder)
             .eq("chapter", ref.chapter)
             .eq("is_superscription", false)
@@ -398,6 +400,7 @@ async function lookupBibleReference(
         ? supabase
             .from("bible_study_notes")
             .select("verse, label_html, content_html")
+            .eq("translation_id", DEFAULT_BIBLE_ID)
             .eq("book_order", ref.bookOrder)
             .eq("chapter", ref.chapter)
             .gte("verse", first)

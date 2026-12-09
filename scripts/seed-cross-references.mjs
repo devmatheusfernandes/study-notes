@@ -10,7 +10,7 @@
  * `vid` = the source verse, `sv`/`ev` = the referenced verse or range
  * (`ev = 0` means a single verse, not a range), `r` = display rank.
  *
- * Safe to re-run: truncates the table first, so this is idempotent.
+ * Safe to re-run: clears its own (source = extended) rows first, so this is idempotent.
  *
  *   npm run seed:cross-references
  */
@@ -92,7 +92,7 @@ await client.connect();
 
 await client.query("begin");
 try {
-  await client.query("truncate table public.bible_cross_references");
+  await client.query("delete from public.bible_cross_references where source = 'extended'");
 
   const BATCH_SIZE = 500;
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {

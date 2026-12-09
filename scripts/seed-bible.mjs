@@ -81,7 +81,7 @@ await client.connect();
 
 await client.query("begin");
 try {
-  await client.query("truncate table public.bible_verses");
+  await client.query("delete from public.bible_verses where translation_id = 'nwtsty-T'");
 
   const BATCH_SIZE = 500;
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {

@@ -82,14 +82,17 @@
      mode mixes from brighter oranges than --primary/--accent (those are
      darkened for text) and stops well short of them, so the book names in
      --foreground stay at 8.4:1 or better on every step. */
-  --bible-pentateuch: color-mix(in oklab, #c2662c 14%, var(--background));
-  --bible-historical: color-mix(in oklab, #c2662c 24%, var(--background));
-  --bible-poetic: color-mix(in oklab, #c2662c 34%, var(--background));
-  --bible-prophetic: color-mix(in oklab, #c2662c 44%, var(--background));
-  --bible-gospels: color-mix(in oklab, #e0874a 16%, var(--background));
-  --bible-acts: color-mix(in oklab, #e0874a 27%, var(--background));
-  --bible-letters: color-mix(in oklab, #e0874a 38%, var(--background));
-  --bible-revelation: color-mix(in oklab, #e0874a 49%, var(--background));
+  /* Brighter than --primary on purpose (see above); the colour theme overrides these two. */
+  --bible-tint-a: #c2662c;
+  --bible-tint-b: #e0874a;
+  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 14%, var(--background));
+  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 24%, var(--background));
+  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 34%, var(--background));
+  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
+  --bible-gospels: color-mix(in oklab, var(--bible-tint-b) 16%, var(--background));
+  --bible-acts: color-mix(in oklab, var(--bible-tint-b) 27%, var(--background));
+  --bible-letters: color-mix(in oklab, var(--bible-tint-b) 38%, var(--background));
+  --bible-revelation: color-mix(in oklab, var(--bible-tint-b) 49%, var(--background));
 
   --radius: 1.25rem;
 }
@@ -156,6 +159,49 @@
   --bible-acts: color-mix(in oklab, var(--accent) 31%, var(--background));
   --bible-letters: color-mix(in oklab, var(--accent) 42%, var(--background));
   --bible-revelation: color-mix(in oklab, var(--accent) 53%, var(--background));
+}
+
+/* Colour theme (Settings → Aparência → Cor do tema), independent of light/dark.
+   `data-accent` on <html> (set before paint by the script in app/layout.tsx,
+   stored per device — see lib/accent.ts) swaps only the interactive colours:
+   primary, accent, focus ring and the /bible tints. Surfaces and the semantic
+   colours (success, warning, destructive, info) stay put.
+
+   The selectors also match any NESTED element carrying the attribute, which is
+   how the picker's swatches show each colour whatever theme is active. That
+   is why amber is spelled out here too, and why the dark rules come after the
+   light ones. Every pair keeps the contrast rules in the comment above :root
+   (checked ≥ 4.7:1 as text on every surface and its 15% tint, ≥ 7:1 for the
+   foreground on the fill in light; ≥ 8:1 in dark). */
+[data-accent="amber"] {
+  --primary: #9c4a18; --primary-foreground: #fffaf3;
+  --accent: #9e4511; --accent-foreground: #fffaf3;
+  --ring: #c2662c; --bible-tint-a: #c2662c; --bible-tint-b: #e0874a;
+}
+[data-accent="purple"] {
+  --primary: #6b3fa0; --primary-foreground: #fffaf3;
+  --accent: #65389a; --accent-foreground: #fffaf3;
+  --ring: #8a5cc4; --bible-tint-a: #8a5cc4; --bible-tint-b: #a98bd8;
+}
+[data-accent="blue"] {
+  --primary: #1a559c; --primary-foreground: #fffaf3;
+  --accent: #17508f; --accent-foreground: #fffaf3;
+  --ring: #3f84cc; --bible-tint-a: #3f84cc; --bible-tint-b: #6aa5e0;
+}
+.dark[data-accent="amber"], .dark [data-accent="amber"] {
+  --primary: #d98048; --primary-foreground: #1b1917;
+  --accent: #f6a06b; --accent-foreground: #241a12;
+  --ring: #f6a06b;
+}
+.dark[data-accent="purple"], .dark [data-accent="purple"] {
+  --primary: #c0a5ef; --primary-foreground: #1b1917;
+  --accent: #d2bdf7; --accent-foreground: #1b1917;
+  --ring: #d2bdf7;
+}
+.dark[data-accent="blue"], .dark [data-accent="blue"] {
+  --primary: #7db3ef; --primary-foreground: #1b1917;
+  --accent: #9bc6f6; --accent-foreground: #1b1917;
+  --ring: #9bc6f6;
 }
 
 @theme inline {
@@ -446,7 +492,7 @@ html[data-immersive] [data-app-sidebar] {
    A footnote keeps its real "*" in the DOM (it counts as one word token, as it always did) and hides
    it, showing the letter instead; a reference letter has no text at all, so it can't shift a token. */
 .bible-marker {
-  cursor: pointer;
+  cursor: default;
   user-select: none;
   color: var(--muted-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -465,6 +511,10 @@ html[data-immersive] [data-app-sidebar] {
   font-size: 10px;
   opacity: 0.8;
 }
-.bible-marker:hover {
+/* Only the chapter reader opens something when a marker is tapped. */
+[data-bible-markers-tappable] .bible-marker {
+  cursor: pointer;
+}
+[data-bible-markers-tappable] .bible-marker:hover {
   color: var(--accent);
 }

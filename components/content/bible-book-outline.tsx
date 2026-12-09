@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBookOutline, type BibleOutlineNode } from "@/app/(app)/bible-actions";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 
 interface BibleBookOutlineProps {
   bookOrder: number | null;
@@ -37,18 +38,19 @@ function verseRangeLabel(node: BibleOutlineNode): string {
  * key says the same thing declaratively.
  */
 export function BibleBookOutline({ bookOrder, active, onSelectSection }: BibleBookOutlineProps) {
+  const bibleId = usePrimaryBibleId();
   const [nodes, setNodes] = useState<BibleOutlineNode[] | null>(null);
 
   useEffect(() => {
     if (!active || bookOrder === null || nodes !== null) return;
     let cancelled = false;
-    void getBookOutline(bookOrder).then((result) => {
+    void getBookOutline(bookOrder, bibleId).then((result) => {
       if (!cancelled) setNodes(result.nodes ?? []);
     });
     return () => {
       cancelled = true;
     };
-  }, [active, bookOrder, nodes]);
+  }, [active, bookOrder, nodes, bibleId]);
 
   const sections = (nodes ?? []).filter((node) => node.level > 1 && node.title);
 

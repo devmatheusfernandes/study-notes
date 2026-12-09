@@ -6,7 +6,9 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { useSharedStore } from "@/lib/store/shared-store";
 import { listUserContent } from "@/app/(app)/notes-actions";
-import { getUserPreferences } from "@/app/(app)/preferences-actions";
+import { getUserPreferences, updateUserPreferences } from "@/app/(app)/preferences-actions";
+import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
+import { loadBibleTranslations } from "@/lib/bible/mark-identity";
 
 const RETRY_DELAYS_MS = [1500, 4000, 10000, 20000];
 
@@ -59,8 +61,16 @@ export function StoreHydration() {
         void useNotesStore.getState().syncPendingOps();
       })();
 
+      void loadBibleTranslations();
       void getUserPreferences()
-        .then((prefs) => usePreferencesStore.getState().hydratePreferences(prefs))
+        .then((prefs) => {
+          usePreferencesStore.getState().hydratePreferences(prefs);
+          // An account from before translations: write down what it has (the Portuguese Study Bible) once.
+          if (prefs.bibleLibrary === undefined) {
+            void updateUserPreferences({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID }).catch(() => {});
+            usePreferencesStore.setState({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID });
+          }
+        })
         .catch(() => {});
     }
     void usePreferencesStore.persist.rehydrate();

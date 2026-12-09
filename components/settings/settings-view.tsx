@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { ViewModeToggle } from "@/components/content/view-mode-toggle";
 import { ThemeToggle } from "@/components/settings/theme-toggle";
+import { AccentToggle } from "@/components/settings/accent-toggle";
 import { AiUsageCard } from "@/components/settings/ai-usage-card";
 import { VectorQueueCard } from "@/components/settings/vector-queue-card";
 import { GlobalVideoSyncCard } from "@/components/settings/global-video-sync-card";
@@ -36,6 +37,7 @@ import { TagsSettingsCard } from "@/components/settings/tags-settings-card";
 import { BackupsCard } from "@/components/settings/backups-card";
 import { OfflinePublicationsCard } from "@/components/settings/offline-publications-card";
 import { OfflineDevicesCard } from "@/components/settings/offline-devices-card";
+import { BibleLibraryCard } from "@/components/settings/bible-library-card";
 import { OfflineBibleCard } from "@/components/settings/offline-bible-card";
 import { DangerZoneCard } from "@/components/settings/danger-zone-card";
 
@@ -43,7 +45,7 @@ interface SettingsViewProps {
   userEmail: string;
 }
 
-type SectionId = "account" | "appearance" | "highlights" | "offline" | "ai" | "library" | "data";
+type SectionId = "account" | "appearance" | "highlights" | "bible" | "offline" | "ai" | "library" | "data";
 
 interface SectionMeta {
   id: SectionId;
@@ -62,6 +64,7 @@ const SECTIONS: SectionMeta[] = [
   { id: "account", label: "Conta", hint: "E-mail, bloqueio, sair", icon: User },
   { id: "appearance", label: "Aparência", hint: "Tema, exibição e etiquetas", icon: Palette },
   { id: "highlights", label: "Destaques", hint: "Etiquetas das cores", icon: Highlighter },
+  { id: "bible", label: "Bíblias", hint: "Biblioteca e Bíblia principal", icon: BookOpen },
   { id: "offline", label: "Offline", hint: "Bíblia e publicações no aparelho", icon: HardDriveDownload },
   { id: "ai", label: "Inteligência artificial", hint: "Uso e indexação das notas", icon: Sparkles },
   { id: "library", label: "Biblioteca", hint: "Vídeos, Guia, Perspicaz e Glossário", icon: Library },
@@ -231,6 +234,10 @@ export function SettingsView({ userEmail }: SettingsViewProps) {
                     <ThemeToggle />
                   </SettingRow>
                   <hr className="border-border/50" />
+                  <SettingRow label="Cor do tema" hint="A cor de destaque do app: âmbar, roxo ou azul. Vale só neste aparelho.">
+                    <AccentToggle />
+                  </SettingRow>
+                  <hr className="border-border/50" />
                   <SettingRow label="Modo de exibição" hint="Grade ou lista, nas notas, arquivados e lixeira.">
                     <ViewModeToggle />
                   </SettingRow>
@@ -246,6 +253,13 @@ export function SettingsView({ userEmail }: SettingsViewProps) {
                   description="Associe cada cor do marcador a um assunto. O nome aparece ao passar o mouse sobre a cor."
                 />
                 <HighlightLabelsCard />
+              </>
+            )}
+
+            {active === "bible" && (
+              <>
+                <SectionIntro title={current.label} description="Quais Bíblias você tem e qual delas é lida em todo o app." />
+                <BibleLibraryCard />
               </>
             )}
 

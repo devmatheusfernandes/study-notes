@@ -37,7 +37,8 @@ import {
 import { loadChapter, loadExtracts } from "@/lib/offline/jwpub-data";
 import type { JwpubExtractItem } from "@/components/content/jwpub-extract-surface";
 import { getGlobalVideoById } from "@/app/(app)/global-video-actions";
-import { referenceFromElement, referenceKey, type NoteReference } from "@/lib/notes/note-reference";
+import { referenceFromElement, referenceKey as baseReferenceKey, type NoteReference } from "@/lib/notes/note-reference";
+import { getPrimaryBibleId } from "@/lib/bible/primary";
 import { readOfflineBibleByIds, readOfflineBibleChapter, readOfflineBibleRange } from "@/lib/offline/bible-offline";
 
 /** A publication chapter, in the shape JwpubReferenceSurface's `target` wants. */
@@ -83,6 +84,9 @@ export interface ResolvedReference {
   error: string | null;
 }
 
+/** What a Bible reference answers for an account with no Bible in its library. */
+const NO_BIBLE_ERROR = "Nenhuma Bíblia adicionada. Adicione uma em Configurações.";
+
 const EMPTY: ResolvedReference = {
   verses: null,
   target: null,
@@ -107,6 +111,12 @@ const EMPTY: ResolvedReference = {
  * leave the panel insisting a reference is broken after it stopped being.
  */
 const cache = new Map<string, ResolvedReference>();
+
+/** A Bible text depends on which Bible the user reads, so that is part of what a cached resolution is filed under. */
+function referenceKey(reference: NoteReference): string {
+  const key = baseReferenceKey(reference);
+  return reference.kind === "bible" || reference.kind === "verses" ? `${key}@${getPrimaryBibleId() ?? "-"}` : key;
+}
 
 /** In-flight resolutions, so hover-prefetch and the click that follows it share one request instead of queueing two. */
 const inFlight = new Map<string, Promise<ResolvedReference>>();
@@ -152,13 +162,19 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
     return { ...EMPTY, strong: result.entry ?? null, error: result.error ?? null };
   }
 
+  if (reference.kind === "bible" || reference.kind === "verses") {
+    // The Bible the user reads; a new account has none until it adds one.
+    if (getPrimaryBibleId() === null) return { ...EMPTY, error: NO_BIBLE_ERROR };
+  }
+  const bibleId = getPrimaryBibleId() ?? undefined;
+
   if (reference.kind === "bible" && reference.verses && reference.verses.length > 1) {
     // A list ("Salmo 12:1, 2, 5"): load the chapter and keep only the named verses.
     const wanted = new Set(reference.verses);
     const chapterRows =
-      (await readOfflineBibleChapter(reference.bookOrder, reference.chapter)) ??
+      (await readOfflineBibleChapter(reference.bookOrder, reference.chapter, bibleId)) ??
       (await (async () => {
-        const r = await getBibleChapterVerses(reference.bookOrder, reference.chapter);
+        const r = await getBibleChapterVerses(reference.bookOrder, reference.chapter, bibleId);
         return r.error ? r : r.verses ?? null;
       })());
     if (chapterRows && !Array.isArray(chapterRows)) {
@@ -173,21 +189,21 @@ async function fetchReference(reference: NoteReference): Promise<ResolvedReferen
     // Downloaded Bible → answer from the device, no Server Action, no queue.
     const local =
       reference.startVerse === null
-        ? await readOfflineBibleChapter(reference.bookOrder, reference.chapter)
-        : await readOfflineBibleRange(reference.bookOrder, reference.chapter, reference.startVerse, reference.endVerse);
+        ? await readOfflineBibleChapter(reference.bookOrder, reference.chapter, bibleId)
+        : await readOfflineBibleRange(reference.bookOrder, reference.chapter, reference.startVerse, reference.endVerse, bibleId);
     if (local) return { ...EMPTY, verses: local };
 
     const result =
       reference.startVerse === null
-        ? await getBibleChapterVerses(reference.bookOrder, reference.chapter)
-        : await getBibleVerseRange(reference.bookOrder, reference.chapter, reference.startVerse, reference.endVerse);
+        ? await getBibleChapterVerses(reference.bookOrder, reference.chapter, bibleId)
+        : await getBibleVerseRange(reference.bookOrder, reference.chapter, reference.startVerse, reference.endVerse, bibleId);
     return { ...EMPTY, verses: result.verses ?? null, error: result.error ?? null };
   }
 
   if (reference.kind === "verses") {
-    const local = await readOfflineBibleByIds(reference.firstVerseId, reference.lastVerseId);
+    const local = await readOfflineBibleByIds(reference.firstVerseId, reference.lastVerseId, bibleId);
     if (local) return { ...EMPTY, verses: local };
-    const result = await getBibleVerses(reference.firstVerseId, reference.lastVerseId);
+    const result = await getBibleVerses(reference.firstVerseId, reference.lastVerseId, bibleId);
     return { ...EMPTY, verses: result.verses ?? null, error: result.error ?? null };
   }
 

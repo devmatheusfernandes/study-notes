@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Layers } from "lucide-react";
+import { ChevronLeft, ChevronRight, Languages, Layers } from "lucide-react";
 import { RsvpButton } from "@/components/content/rsvp-button";
 import { versesToHtml } from "@/lib/rsvp/verses";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,10 @@ import { UserMenuClient } from "@/components/layout/user-menu-client";
 import { HistoryVaultButton } from "@/components/layout/history-vault-button";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
 import { loadBibleChapterVerses } from "@/lib/offline/bible-offline";
+import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
+import { useBibleLibrary } from "@/hooks/use-bible-library";
+import { NoBibleNotice } from "./no-bible-notice";
+import { BibleLibraryVault } from "./bible-library-vault";
 import {
   listBibleBooks,
   getBibleChapterCount,
@@ -114,6 +118,7 @@ function BibleTopHeader({
   onSearchSubmit,
   onSearchClear,
 }: BibleTopHeaderProps) {
+  const [libraryOpen, setLibraryOpen] = useState(false);
   return (
     // `relative` so the search field's mobile layout can cover this row rather
     // than push its contents around — see BibleSearchInput.
@@ -138,6 +143,16 @@ function BibleTopHeader({
           onClear={onSearchClear}
         />
         <RsvpButton title={title} html={rsvpHtml} />
+        <button
+          type="button"
+          onClick={() => setLibraryOpen(true)}
+          aria-label="Bíblias"
+          title="Bíblias"
+          className="shrink-0 rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        >
+          <Languages className="size-4" />
+        </button>
+        <BibleLibraryVault open={libraryOpen} onOpenChange={setLibraryOpen} />
         {onToggleStudy && (
           <button
             type="button"
@@ -172,13 +187,23 @@ function BibleTopHeader({
  * separate highlight/note panel — tapping a mark or a note's square opens it
  * inside the Estudo panel, in place of the tabs, with a back button.
  */
-export function BibleReader({
+export function BibleReader(props: BibleReaderProps) {
+  const { hasBible } = useBibleLibrary();
+  // A new account has no Bible until it adds one.
+  if (!hasBible) return <NoBibleNotice className="min-h-[60vh] justify-center" />;
+  return <BibleReaderContent {...props} />;
+}
+
+function BibleReaderContent({
   initialBookOrder,
   initialChapter,
   initialVerse,
   initialPublication,
   userEmail,
 }: BibleReaderProps) {
+  const { primary } = useBibleLibrary();
+  // The Bible every text below is read from (the wrapper above guarantees there is one).
+  const bibleId = primary ?? undefined;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -188,13 +213,13 @@ export function BibleReader({
 
   const [books, setBooks] = useState<BibleBook[] | null>(null);
   useEffect(() => {
-    void listBibleBooks().then((result) => setBooks(result.books ?? []));
-  }, []);
+    void listBibleBooks(bibleId).then((result) => setBooks(result.books ?? []));
+  }, [bibleId]);
 
   const [appendixHeaders, setAppendixHeaders] = useState<BibleAppendixHeader[] | null>(null);
   useEffect(() => {
-    void listBibleAppendixHeaders().then((result) => setAppendixHeaders(result.headers ?? []));
-  }, []);
+    void listBibleAppendixHeaders(bibleId).then((result) => setAppendixHeaders(result.headers ?? []));
+  }, [bibleId]);
 
   // Which appendix (by meps_document_id) the appendix page is showing —
   // opened either from the book-grid entry point or from a link inside a
@@ -312,8 +337,8 @@ export function BibleReader({
     // flashing 50 buttons before snapping down to 10) instead of the
     // "carregando…" state bible-chapter-grid.tsx already has for `null`.
     queueMicrotask(() => setChapterCount(null));
-    void getBibleChapterCount(bookOrder).then((result) => setChapterCount(result.count ?? null));
-  }, [bookOrder]);
+    void getBibleChapterCount(bookOrder, bibleId).then((result) => setChapterCount(result.count ?? null));
+  }, [bookOrder, bibleId]);
 
   function pickBook(order: number) {
     setBookOrder(order);
@@ -395,7 +420,7 @@ export function BibleReader({
     }
     const prevBook = bookIndex > 0 && books ? books[bookIndex - 1] : null;
     if (!prevBook) return;
-    const result = await getBibleChapterCount(prevBook.bookOrder);
+    const result = await getBibleChapterCount(prevBook.bookOrder, bibleId);
     enterReading(prevBook.bookOrder, result.count ?? 1);
   }
 
@@ -425,7 +450,7 @@ export function BibleReader({
 
   useEffect(() => {
     if (screen !== "reading") return;
-    const key = `${bookOrder}-${chapter}`;
+    const key = `${bibleId}-${bookOrder}-${chapter}`;
     const cached = chapterVerseCache.current.get(key);
     if (cached) {
       setVerses(cached);
@@ -436,7 +461,7 @@ export function BibleReader({
     queueMicrotask(() => {
       if (!cancelled) setIsLoadingChapter(true);
     });
-    void loadBibleChapterVerses(bookOrder, chapter).then((result) => {
+    void loadBibleChapterVerses(bookOrder, chapter, bibleId).then((result) => {
       if (cancelled) return;
       const chapterVerses = result.verses ?? [];
       chapterVerseCache.current.set(key, chapterVerses);
@@ -447,7 +472,7 @@ export function BibleReader({
     return () => {
       cancelled = true;
     };
-  }, [screen, bookOrder, chapter]);
+  }, [screen, bookOrder, chapter, bibleId]);
 
   // Prefetches the next chapter's verses in the background as soon as the
   // current one settles — mirrors JwpubReader's next-chapter prefetch. Stays
@@ -455,18 +480,20 @@ export function BibleReader({
   // chapterCount lookup, not worth prefetching speculatively here.
   useEffect(() => {
     if (screen !== "reading" || chapterCount === null || chapter >= chapterCount) return;
-    const key = `${bookOrder}-${chapter + 1}`;
+    const key = `${bibleId}-${bookOrder}-${chapter + 1}`;
     if (chapterVerseCache.current.has(key)) return;
     let cancelled = false;
-    void loadBibleChapterVerses(bookOrder, chapter + 1).then((result) => {
+    void loadBibleChapterVerses(bookOrder, chapter + 1, bibleId).then((result) => {
       if (!cancelled && result.verses) chapterVerseCache.current.set(key, result.verses);
     });
     return () => {
       cancelled = true;
     };
-  }, [screen, bookOrder, chapter, chapterCount]);
+  }, [screen, bookOrder, chapter, chapterCount, bibleId]);
 
   const [highlights, setHighlights] = useState<BibleVerseHighlight[]>([]);
+  // Verses marked on a Bible in another language: a dot, since those marks can't be placed on this text.
+  const [otherLanguageVerses, setOtherLanguageVerses] = useState<Set<number>>(() => new Set());
   // Drop the previous chapter's highlights the moment the chapter changes —
   // they're keyed by verse number, so they'd otherwise paint onto the new
   // chapter's verses until its own fetch resolves. Adjusted during render
@@ -478,19 +505,24 @@ export function BibleReader({
     setHighlights([]);
   }
   const refreshHighlights = useCallback(() => {
-    void getBibleChapterHighlights(bookOrder, chapter).then((result) => setHighlights(result.highlights ?? []));
-  }, [bookOrder, chapter]);
+    void getBibleChapterHighlights(bookOrder, chapter, bibleId).then((result) => {
+      setHighlights(result.highlights ?? []);
+      setOtherLanguageVerses(new Set(result.otherLanguageVerses ?? []));
+    });
+  }, [bookOrder, chapter, bibleId]);
 
   useEffect(() => {
     if (screen !== "reading") return;
     let cancelled = false;
-    void getBibleChapterHighlights(bookOrder, chapter).then((result) => {
-      if (!cancelled) setHighlights(result.highlights ?? []);
+    void getBibleChapterHighlights(bookOrder, chapter, bibleId).then((result) => {
+      if (cancelled) return;
+      setHighlights(result.highlights ?? []);
+      setOtherLanguageVerses(new Set(result.otherLanguageVerses ?? []));
     });
     return () => {
       cancelled = true;
     };
-  }, [screen, bookOrder, chapter]);
+  }, [screen, bookOrder, chapter, bibleId]);
 
   // The server turned a queued write down (or caught up): show what is really saved.
   useEffect(() => {
@@ -508,7 +540,7 @@ export function BibleReader({
     footnotes,
     studyNotes,
     loading: isLoadingStudy,
-  } = useChapterStudyContent({ bookOrder, chapter, enabled: screen === "reading" });
+  } = useChapterStudyContent({ bookOrder, chapter, enabled: screen === "reading", translationId: bibleId });
 
   // bible_footnotes stores `verse_id` (the global BibleVerseId) and no verse
   // number — there's no FK to embed through, so the mapping is done here with
@@ -586,7 +618,7 @@ export function BibleReader({
     };
   }, [screen, studyOpen, bookOrder, chapter, mentionsKey, mentionsVersion]);
 
-  const studyParams = { bookOrder, chapter, selectedVerse, enabled: studyOpen };
+  const studyParams = { bookOrder, chapter, selectedVerse, enabled: studyOpen, translationId: bibleId };
   const { refs, refsLoading: isLoadingRefs, refsTruncated, refsSource, setRefsSource } =
     useBibleCrossReferences(studyParams);
   const { videos: panelVideos, videosLoading: isLoadingChapterVideos } = useBibleChapterVideos(studyParams);
@@ -644,8 +676,7 @@ export function BibleReader({
           // in its own Study Bible screen ("nwtsty"), not a bare "Nota
           // geral" (which null previously produced unconditionally, mislabeling
           // every Bible note/highlight made in this app).
-          keySymbol: "nwtsty",
-          mepsLanguage: null,
+          ...primaryBibleMarkIdentity(),
           issueTagNumber: null,
           mepsDocumentId: null,
           track: null,
@@ -695,8 +726,7 @@ export function BibleReader({
         location: {
           bookNumber: bookOrder,
           chapterNumber: chapter,
-          keySymbol: "nwtsty", // see the comment on the identical field above
-          mepsLanguage: null,
+          ...primaryBibleMarkIdentity(),
           issueTagNumber: null,
           mepsDocumentId: null,
           track: null,
@@ -793,8 +823,7 @@ export function BibleReader({
               location: {
                 bookNumber: bookOrder,
                 chapterNumber: chapter,
-                keySymbol: "nwtsty", // see the comment on the identical field above
-                mepsLanguage: null,
+                ...primaryBibleMarkIdentity(),
                 issueTagNumber: null,
                 mepsDocumentId: null,
                 track: null,
@@ -1033,6 +1062,7 @@ export function BibleReader({
               onCreateHighlight={handleCreateHighlight}
               onVerseSelected={handleVerseSelected}
               highlights={highlights}
+              otherLanguageVerses={otherLanguageVerses}
               onHighlightNote={handleViewHighlightNote}
               onHighlightMark={openHighlightMark}
               onBackgroundClick={() => setSelectedVerse(null)}

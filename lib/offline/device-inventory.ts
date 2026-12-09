@@ -4,7 +4,8 @@ import {
   type DeviceInventoryItem,
   type DevicePlatform,
 } from "@/app/(app)/offline-devices-actions";
-import { getBibleOfflineInfo } from "./bible-offline";
+import { listBibleOfflineCopies } from "./bible-offline";
+import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
 import { listOfflinePublications } from "./jwpub-offline";
 
 // Neither key starts with "study-notes:", which sign-out wipes: the device id is
@@ -80,9 +81,12 @@ function isInstalledApp(): boolean {
 
 /** What this device holds right now, read from its own IndexedDB. */
 async function readLocalItems(): Promise<DeviceInventoryItem[]> {
-  const [bible, publications] = await Promise.all([getBibleOfflineInfo(), listOfflinePublications()]);
+  const [bibles, publications] = await Promise.all([listBibleOfflineCopies(), listOfflinePublications()]);
   const items: DeviceInventoryItem[] = [];
-  if (bible) items.push({ kind: "bible", title: "Bíblia", bytes: bible.bytes, downloadedAt: bible.downloadedAt });
+  for (const bible of bibles) {
+    const title = bible.translationId === DEFAULT_BIBLE_ID ? "Bíblia" : `Bíblia (${bible.translationId})`;
+    items.push({ kind: "bible", title, bytes: bible.bytes, downloadedAt: bible.downloadedAt });
+  }
   for (const p of publications) {
     items.push({
       kind: "publication",

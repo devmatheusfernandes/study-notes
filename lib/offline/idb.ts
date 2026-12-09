@@ -5,7 +5,7 @@
  */
 
 export const OFFLINE_DB_NAME = "study-notes-offline";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 /** One object store per kind of thing a downloaded publication needs. */
 export const STORES = {
@@ -17,10 +17,10 @@ export const STORES = {
   answers: { keyPath: "publicationId" },
   /** The user's highlights and notes, one row per publication location (see marksKey). */
   marks: { keyPath: "key" },
-  /** The whole Bible, one row per chapter (see lib/offline/bible-offline.ts). */
-  bibleChapters: { keyPath: ["bookOrder", "chapter"] },
-  /** Single-row bookkeeping for the Bible download ("complete" marker). */
-  bibleMeta: { keyPath: "key" },
+  /** Downloaded Bibles, one row per translation and chapter (see lib/offline/bible-offline.ts). */
+  bibleTexts: { keyPath: ["translationId", "bookOrder", "chapter"] },
+  /** One row per fully downloaded Bible — written last, so an interrupted download never reads as downloaded. */
+  bibleTextsMeta: { keyPath: "translationId" },
   /** The "@" menu's chapter/video title index (lib/notes/reference-title-index.ts). One row, key "index". */
   referenceIndex: { keyPath: "key" },
   /** Per-chapter study-panel data (notes, videos, research guide) — a revalidated cache, see lib/cache/study-cache.ts. */
@@ -35,16 +35,43 @@ export function isOfflineStorageAvailable(): boolean {
   return typeof indexedDB !== "undefined";
 }
 
+/**
+ * Before v5 the device held one Bible, always the Portuguese Study Bible, in
+ * `bibleChapters`/`bibleMeta`. Carry it over under its translation id instead of
+ * making everyone download it again; `legacy` tells Settings it predates
+ * footnote/reference letters, so a fresh download is on offer.
+ */
+function migrateSingleBible(db: IDBDatabase, tx: IDBTransaction | null) {
+  if (!tx || !db.objectStoreNames.contains("bibleChapters")) return;
+  const translationId = "nwtsty-T";
+  const chapters = tx.objectStore("bibleChapters").getAll();
+  chapters.onsuccess = () => {
+    const target = tx.objectStore("bibleTexts");
+    for (const row of chapters.result as object[]) target.put({ ...row, translationId });
+    const meta = tx.objectStore("bibleMeta").get("complete");
+    meta.onsuccess = () => {
+      if (meta.result) {
+        const { key: _key, ...rest } = meta.result as Record<string, unknown>;
+        void _key;
+        tx.objectStore("bibleTextsMeta").put({ ...rest, translationId, legacy: true });
+      }
+      db.deleteObjectStore("bibleChapters");
+      db.deleteObjectStore("bibleMeta");
+    };
+  };
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(OFFLINE_DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       for (const [name, options] of Object.entries(STORES)) {
         const keyPath = options.keyPath;
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: typeof keyPath === "string" ? keyPath : [...keyPath] });
       }
+      if (event.oldVersion > 0 && event.oldVersion < 5) migrateSingleBible(db, request.transaction);
     };
     request.onsuccess = () => {
       const db = request.result;

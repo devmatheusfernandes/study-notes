@@ -289,10 +289,10 @@ try {
   }
   console.log(`Validados ${referenced.size} ids de versículo contra bible_verses. OK.`);
 
-  await client.query("truncate table public.bible_footnotes");
-  await client.query("truncate table public.bible_study_notes");
-  await client.query("truncate table public.bible_outline");
-  await client.query("truncate table public.bible_appendices");
+  await client.query("delete from public.bible_footnotes where translation_id = 'nwtsty-T'");
+  await client.query("delete from public.bible_study_notes where translation_id = 'nwtsty-T'");
+  await client.query("delete from public.bible_outline where translation_id = 'nwtsty-T'");
+  await client.query("delete from public.bible_appendices where translation_id = 'nwtsty-T'");
   // Nunca truncar: as linhas 'extended' da migração 0015 moram aqui também.
   const { rowCount: removed } = await client.query(
     "delete from public.bible_cross_references where source = 'nwt'"

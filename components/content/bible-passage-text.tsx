@@ -8,6 +8,7 @@ import type { BibleVerseRow } from "@/app/(app)/bible-actions";
 import type { ParagraphHighlight } from "@/app/(app)/jwlibrary-actions";
 import type { PassageHighlight } from "@/hooks/use-bible-passage-highlights";
 import { SelectionPill, selectionPillPosition } from "./selection-pill";
+import { BibleVerseText } from "./bible-verse-text";
 
 /** Word tokens `start`..`end` of one verse. */
 export interface BiblePassageSpan {
@@ -174,9 +175,11 @@ export function BiblePassageText({
                 {/* parNum: the verse number is not a word, so highlight token indices skip it. */}
                 <span className="parNum mr-1.5 font-mono text-[11px] text-muted-foreground">{verse.verse}</span>
                 {/* whitespace-pre-line: verse text carries real \n for poetry (see bible-chapter-view.tsx). */}
-                <span className="whitespace-pre-line">
-                  {verse.text ?? <span className="italic text-muted-foreground">texto não disponível nesta tradução</span>}
-                </span>
+                {verse.text ? (
+                  <BibleVerseText text={verse.text} markers={verse.markers} />
+                ) : (
+                  <span className="italic text-muted-foreground">texto não disponível nesta tradução</span>
+                )}
               </p>
             )}
           </div>

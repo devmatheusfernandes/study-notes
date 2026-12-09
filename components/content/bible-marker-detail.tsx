@@ -14,6 +14,8 @@ import {
   type CrossReference,
 } from "@/app/(app)/bible-actions";
 import { StudyHtml } from "./bible-study-panel";
+import { BibleVerseText } from "./bible-verse-text";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 
 export interface OpenBibleMarker {
   verse: number;
@@ -23,12 +25,12 @@ export interface OpenBibleMarker {
   letter: string;
 }
 
-async function loadReferenceText(ref: CrossReference): Promise<BibleVerseRow[]> {
+async function loadReferenceText(ref: CrossReference, translationId?: string): Promise<BibleVerseRow[]> {
   if (ref.refStartVerse === null) {
-    const result = await getBibleVerseByReference(ref.refBookOrder, ref.refChapter, null);
+    const result = await getBibleVerseByReference(ref.refBookOrder, ref.refChapter, null, translationId);
     return result.verse ? [result.verse] : [];
   }
-  const result = await getBibleVerseRange(ref.refBookOrder, ref.refChapter, ref.refStartVerse, ref.refEndVerse);
+  const result = await getBibleVerseRange(ref.refBookOrder, ref.refChapter, ref.refStartVerse, ref.refEndVerse, translationId);
   return result.verses ?? [];
 }
 
@@ -53,6 +55,7 @@ export function BibleMarkerDetail({
   footnote: BibleFootnote | undefined;
   onGo: (bookOrder: number, chapter: number, verse: number) => void;
 }) {
+  const bibleId = usePrimaryBibleId();
   const [items, setItems] = useState<{ ref: CrossReference; verses: BibleVerseRow[] }[] | "loading" | "error">("loading");
 
   useEffect(() => {
@@ -60,10 +63,10 @@ export function BibleMarkerDetail({
     let cancelled = false;
     void (async () => {
       try {
-        const { refs, error } = await getVerseCrossReferences(bookOrder, chapter, marker.verse, "nwt");
+        const { refs, error } = await getVerseCrossReferences(bookOrder, chapter, marker.verse, "nwt", bibleId);
         if (error || !refs) throw new Error(error);
         const own = refs.filter((ref) => ref.marker === marker.id);
-        const loaded = await Promise.all(own.map(async (ref) => ({ ref, verses: await loadReferenceText(ref) })));
+        const loaded = await Promise.all(own.map(async (ref) => ({ ref, verses: await loadReferenceText(ref, bibleId) })));
         if (!cancelled) setItems(loaded);
       } catch {
         if (!cancelled) setItems("error");
@@ -72,7 +75,7 @@ export function BibleMarkerDetail({
     return () => {
       cancelled = true;
     };
-  }, [marker, bookOrder, chapter]);
+  }, [marker, bookOrder, chapter, bibleId]);
 
   if (marker.kind === "f") {
     return footnote ? (
@@ -99,10 +102,9 @@ export function BibleMarkerDetail({
                 <p className="text-[12px] text-muted-foreground">Texto não disponível.</p>
               ) : (
                 verses.map((v) => (
-                  // whitespace-pre-line: verse text carries real `\n` for poetry — see bible-chapter-view.tsx.
-                  <p key={v.id} className="whitespace-pre-line">
+                  <p key={v.id}>
                     {v.verse !== null && <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">{v.verse}</span>}
-                    {v.text}
+                    <BibleVerseText text={v.text} markers={v.markers} />
                   </p>
                 ))
               )}

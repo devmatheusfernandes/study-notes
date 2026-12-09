@@ -9,6 +9,7 @@ import { HighlightableHtml } from "./highlightable-html";
 import { SidebarHighlightedHtml } from "./sidebar-highlighted-html";
 import { documentLocation, useDocumentAnnotations, type DocumentAnnotations } from "./document-annotations";
 import { ReferenceContentSkeleton } from "./reference-surface-skeleton";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 
 interface BibleAppendixContentProps {
   /** The header ("Apêndice A") and its articles (A1, A7-A…) are both valid — a header's own content IS the section's index. */
@@ -49,6 +50,7 @@ export function BibleAppendixContent({
   variant = "panel",
   annotations,
 }: BibleAppendixContentProps) {
+  const bibleId = usePrimaryBibleId();
   const [appendix, setAppendix] = useState<BibleAppendix | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function BibleAppendixContent({
         setError(null);
       }
     });
-    void getBibleAppendix(mepsDocumentId).then((result) => {
+    void getBibleAppendix(mepsDocumentId, bibleId).then((result) => {
       if (cancelled) return;
       setAppendix(result.appendix ?? null);
       setError(result.error ?? null);
@@ -76,7 +78,7 @@ export function BibleAppendixContent({
     return () => {
       cancelled = true;
     };
-  }, [mepsDocumentId]);
+  }, [mepsDocumentId, bibleId]);
 
   // Delegated click for the two link kinds this HTML can carry — same
   // pattern as bible-study-panel.tsx's container listener.

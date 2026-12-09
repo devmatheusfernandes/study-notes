@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { notify } from "@/components/ui/toaster";
+import { usePrimaryBibleId } from "@/hooks/use-bible-library";
 import { formatBytes } from "@/lib/format-bytes";
 import {
   downloadBible,
@@ -16,13 +17,14 @@ import {
 
 /** Keeps the whole Bible on this device so citations (@) and the reader resolve instantly, with no connection. */
 export function OfflineBibleCard() {
+  const bibleId = usePrimaryBibleId();
   const [info, setInfo] = useState<BibleOfflineInfo | null | undefined>(undefined);
   const [progress, setProgress] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const load = useCallback(async () => {
-    setInfo(await getBibleOfflineInfo());
-  }, []);
+    setInfo(bibleId ? await getBibleOfflineInfo(bibleId) : null);
+  }, [bibleId]);
 
   useEffect(() => {
     queueMicrotask(() => void load());
@@ -30,7 +32,7 @@ export function OfflineBibleCard() {
 
   async function handleDownload() {
     setProgress(0);
-    const result = await downloadBible(setProgress);
+    const result = await downloadBible(bibleId, setProgress);
     setProgress(null);
     if (result.error) notify.error(result.error);
     else notify.success("Bíblia salva neste aparelho");
@@ -38,7 +40,7 @@ export function OfflineBibleCard() {
   }
 
   async function handleRemove() {
-    await removeOfflineBible();
+    await removeOfflineBible(bibleId);
     notify.success("Bíblia removida do aparelho");
     await load();
   }
@@ -78,15 +80,22 @@ export function OfflineBibleCard() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-[12px] text-muted-foreground">
             {info
-              ? `${info.verseCount.toLocaleString("pt-BR")} versículos · baixada em ${new Date(info.downloadedAt).toLocaleDateString("pt-BR")}`
+              ? `${info.verseCount.toLocaleString("pt-BR")} versículos · baixada em ${new Date(info.downloadedAt).toLocaleDateString("pt-BR")}${info.legacy ? " · cópia antiga, sem as letras de notas e referências" : ""}`
               : "Cerca de 5 MB. Some ao sair da conta."}
           </span>
           {info === undefined ? null : info ? (
-            <Button variant="ghost" size="sm" className="rounded-full text-[12.5px]" onClick={() => setConfirmRemove(true)}>
-              Remover
-            </Button>
+            <div className="flex gap-1">
+              {info.legacy && (
+                <Button size="sm" className="rounded-full" disabled={downloading} onClick={() => void handleDownload()}>
+                  {downloading ? `Baixando… ${Math.round((progress ?? 0) * 100)}%` : "Atualizar"}
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" className="rounded-full text-[12.5px]" onClick={() => setConfirmRemove(true)}>
+                Remover
+              </Button>
+            </div>
           ) : (
-            <Button size="sm" className="rounded-full" disabled={downloading} onClick={() => void handleDownload()}>
+            <Button size="sm" className="rounded-full" disabled={downloading || !bibleId} onClick={() => void handleDownload()}>
               {downloading ? `Baixando… ${Math.round((progress ?? 0) * 100)}%` : "Baixar Bíblia"}
             </Button>
           )}
