@@ -76,7 +76,8 @@ export async function getBibleDownloadSlice(
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
   if (!userId) return { error: "Sessão expirada." };
-  if (!Number.isFinite(afterId) || afterId < 0) return { error: "Posição inválida." };
+  // -1 is "from the very start": Gênesis 1:1 is verse id 0, and `gt` is exclusive.
+  if (!Number.isFinite(afterId) || afterId < -1) return { error: "Posição inválida." };
 
   const PAGE = 1000;
   const { data, error } = await supabase

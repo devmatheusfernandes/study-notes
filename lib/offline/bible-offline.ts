@@ -59,6 +59,9 @@ export async function readOfflineBibleChapter(bookOrder: number, chapter: number
   try {
     if (!(await isDownloaded())) return undefined;
     const row = await idbGet<BibleChapterRow>("bibleChapters", [bookOrder, chapter]);
+    // Copies downloaded before the fix above are missing Gênesis 1:1 — read that chapter from the server
+    // instead of showing it without its first verse (a new download repairs the copy).
+    if (bookOrder === 1 && chapter === 1 && row && !row.verses.some((v) => v.id === 0)) return undefined;
     return row?.verses;
   } catch {
     return undefined;
@@ -163,7 +166,8 @@ export async function downloadBible(onProgress?: (fraction: number) => void): Pr
   // The Bible is 31.194 verses; used only to scale the progress bar, so being off by a few is harmless.
   const EXPECTED_VERSES = 31200;
   const chapters = new Map<string, BibleChapterRow>();
-  let afterId = 0;
+  // -1, not 0: the slice query is `id > afterId`, and Gênesis 1:1 has id 0 — starting at 0 dropped it.
+  let afterId = -1;
   let total = 0;
   let bytes = 0;
 

@@ -752,6 +752,79 @@ export function BibleStudyTabs({
                 </EmptyHint>
               );
             }
+            // A whole chapter reads verse by verse, each with its references AND its Guia articles together
+            // (the way JW Library lays it out) — not every reference first and every article after. A single
+            // verse keeps the two sections.
+            const verseOrder = whole
+              ? [...new Set<number | null>([...refGroups.map((g) => g.verse), ...guideCitations.map((c) => c.verse)])].sort(
+                  (x, y) => (x ?? -1) - (y ?? -1)
+                )
+              : [];
+            const sourceToggle = (
+              <div className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
+                {(Object.keys(CROSS_REFERENCE_SOURCE_LABELS) as CrossReferenceSource[]).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => onChangeRefsSource(option)}
+                    aria-pressed={refsSource === option}
+                    className={cn(
+                      "rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.04em] transition-colors",
+                      refsSource === option ? "font-bold text-accent" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {CROSS_REFERENCE_SOURCE_LABELS[option]}
+                  </button>
+                ))}
+              </div>
+            );
+            const truncatedNote = refsTruncated && (
+              <p className="text-[11.5px] leading-snug text-muted-foreground">
+                Capítulo com muitas referências — mostrando as primeiras {refs.length}. Toque num versículo para ver
+                todas as dele.
+              </p>
+            );
+
+            if (whole) {
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10.5px] tracking-[0.04em] text-accent">
+                      {refs.length} referências · {guideCitations.length} no guia
+                    </span>
+                    {sourceToggle}
+                  </div>
+                  {truncatedNote}
+                  {verseOrder.map((verse) => {
+                    const refGroup = refGroups.find((g) => g.verse === verse);
+                    const citations = guideCitations.filter((c) => c.verse === verse);
+                    return (
+                      <div key={verse === null ? "sup" : String(verse)} className="flex flex-col gap-1.5">
+                        <VerseHeading verse={verse} onClick={narrow(verse)} />
+                        {refGroup && (
+                          <BibleReferencesList
+                            refs={refGroup.items}
+                            books={books}
+                            onOpenReference={setPreviewRef}
+                            letters={markerLetters}
+                          />
+                        )}
+                        {citations.length > 0 && (
+                          <GuideCitationList
+                            items={citations}
+                            showVerse={false}
+                            onOpenExtract={onOpenExtract}
+                            onOpenPublicationRef={onOpenPublicationRef}
+                            heading={() => null}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              );
+            }
+
             return (
               <>
                 {refs.length > 0 && (
@@ -760,38 +833,14 @@ export function BibleStudyTabs({
                       <span className="font-mono text-[10.5px] tracking-[0.04em] text-accent">
                         referências ({refs.length})
                       </span>
-                      <div className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-                        {(Object.keys(CROSS_REFERENCE_SOURCE_LABELS) as CrossReferenceSource[]).map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => onChangeRefsSource(option)}
-                            aria-pressed={refsSource === option}
-                            className={cn(
-                              "rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.04em] transition-colors",
-                              refsSource === option ? "font-bold text-accent" : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {CROSS_REFERENCE_SOURCE_LABELS[option]}
-                          </button>
-                        ))}
-                      </div>
+                      {sourceToggle}
                     </div>
-                    {refsTruncated && (
-                      <p className="text-[11.5px] leading-snug text-muted-foreground">
-                        Capítulo com muitas referências — mostrando as primeiras {refs.length}. Toque num
-                        versículo para ver todas as dele.
-                      </p>
-                    )}
-                    {refGroups.map((group) => {
-                      const key = group.verse === null ? "sup" : String(group.verse);
-                      return (
-                        <div key={key} className="flex flex-col gap-1.5">
-                          {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                          <BibleReferencesList refs={group.items} books={books} onOpenReference={setPreviewRef} letters={markerLetters} />
-                        </div>
-                      );
-                    })}
+                    {truncatedNote}
+                    {refGroups.map((group) => (
+                      <div key={group.verse === null ? "sup" : String(group.verse)} className="flex flex-col gap-1.5">
+                        <BibleReferencesList refs={group.items} books={books} onOpenReference={setPreviewRef} letters={markerLetters} />
+                      </div>
+                    ))}
                   </section>
                 )}
 
@@ -802,10 +851,10 @@ export function BibleStudyTabs({
                     </span>
                     <GuideCitationList
                       items={guideCitations}
-                      showVerse={whole}
+                      showVerse={false}
                       onOpenExtract={onOpenExtract}
                       onOpenPublicationRef={onOpenPublicationRef}
-                      heading={(verse) => <VerseHeading verse={verse} onClick={narrow(verse)} />}
+                      heading={() => null}
                     />
                   </section>
                 )}
