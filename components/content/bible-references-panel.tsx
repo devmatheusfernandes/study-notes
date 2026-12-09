@@ -37,8 +37,9 @@ interface BibleReferencesListProps {
   books: BibleBook[];
   /** A reference was tapped: the host swaps its body for that text, with a way back. */
   onOpenReference: (ref: CrossReference) => void;
+  /** Marker id → the letter printed in the verse text (from the chapter's own markup). Without it the letters are counted from "a". */
+  letters?: Map<number, string>;
 }
-
 
 /**
  * Groups references by their marginal letter.
@@ -49,7 +50,10 @@ interface BibleReferencesListProps {
  * which is what actually reads as "a, b, c" next to the text. `extended`
  * references have no marker at all and fall into one unlabeled group.
  */
-function groupByMarker(refs: CrossReference[]): { letter: string | null; refs: CrossReference[] }[] {
+function groupByMarker(
+  refs: CrossReference[],
+  letters?: Map<number, string>
+): { letter: string | null; refs: CrossReference[] }[] {
   const groups = new Map<number | null, CrossReference[]>();
   for (const ref of refs) {
     const existing = groups.get(ref.marker);
@@ -60,8 +64,15 @@ function groupByMarker(refs: CrossReference[]): { letter: string | null; refs: C
   const entries = [...groups.entries()];
   const lettered = entries.length > 1 && entries.every(([marker]) => marker !== null);
 
-  return entries.map(([, groupRefs], index) => ({
-    letter: lettered ? String.fromCharCode(97 + index) : null,
+  return entries.map(([marker, groupRefs], index) => ({
+    // The letter the verse actually prints, when known — it runs on through the chapter ("b, c, d" in Gênesis
+    // 1:2), so counting from "a" here contradicted the text. Even a lone group gets it ("a" at Gênesis 1:1).
+    letter:
+      marker !== null && letters?.has(marker)
+        ? (letters.get(marker) ?? null)
+        : lettered
+          ? String.fromCharCode(97 + index)
+          : null,
     refs: groupRefs,
   }));
 }
@@ -76,8 +87,8 @@ export const CROSS_REFERENCE_SOURCE_LABELS: Record<CrossReferenceSource, string>
  * letter, then its references run together ("g  De 7:10; 2Te 1:7-9"). Each one
  * is a link that opens its text in place (see BibleReferencePreview).
  */
-export function BibleReferencesList({ refs, books, onOpenReference }: BibleReferencesListProps) {
-  const groups = groupByMarker(refs);
+export function BibleReferencesList({ refs, books, onOpenReference, letters }: BibleReferencesListProps) {
+  const groups = groupByMarker(refs, letters);
   return (
     <ul className="flex flex-col gap-1.5">
       {groups.map((group, groupIndex) => (

@@ -42,6 +42,7 @@ import { BibleBookGrid } from "./bible-book-grid";
 import { BibleChapterGrid } from "./bible-chapter-grid";
 import { BibleChapterView } from "./bible-chapter-view";
 import { BibleTabs, type BibleTab } from "./bible-tabs";
+import { BibleMarkerDetail, type OpenBibleMarker } from "./bible-marker-detail";
 import { BibleSearchInput } from "./bible-search-input";
 import { BibleSearchResults } from "./bible-search-results";
 import { BibleSearchDetailPanel, type BibleSearchDetail } from "./bible-search-detail-panel";
@@ -234,6 +235,8 @@ export function BibleReader({
   const [draftNoteId, setDraftNoteId] = useState<string | null>(null);
   // The highlight (with or without a note) open inside the Estudo panel.
   const [openHighlight, setOpenHighlight] = useState<{ id: string; text?: string } | null>(null);
+  // The footnote symbol / reference letter tapped in the text, shown inside the Estudo panel.
+  const [openMarker, setOpenMarker] = useState<OpenBibleMarker | null>(null);
 
   // --- Busca (header) ---
   //
@@ -332,6 +335,7 @@ export function BibleReader({
       // follow the reader into the new one showing stale content.
       setDraftNoteId(null);
       setOpenHighlight(null);
+      setOpenMarker(null);
       setPendingNoteLocation(null);
       setScreen("reading");
       const params = new URLSearchParams(searchParams.toString());
@@ -539,6 +543,7 @@ export function BibleReader({
   const handleVerseSelected = useCallback((verse: number) => {
     // Moving on to a verse leaves whatever mark was open in the panel.
     setOpenHighlight(null);
+    setOpenMarker(null);
     setSelectedVerse(verse);
   }, []);
 
@@ -591,7 +596,16 @@ export function BibleReader({
     researchGuideLoading: isLoadingResearchGuide,
   } = useBibleResearchGuide(studyParams);
 
+  const handleOpenMarker = useCallback((verse: number, marker: Omit<OpenBibleMarker, "verse">) => {
+    setOpenHighlight(null);
+    setPendingNoteLocation(null);
+    setSelectedVerse(verse);
+    setOpenMarker({ ...marker, verse });
+    setStudyOpen(true);
+  }, []);
+
   const handleOpenStudy = useCallback((verse: number, tab: BibleStudyTab) => {
+    setOpenMarker(null);
     setOpenHighlight(null);
     setSelectedVerse(verse);
     setStudyTab(tab);
@@ -731,6 +745,32 @@ export function BibleReader({
   const shownNote = shown?.note
     ? { ...shown.note, userMarkId: shown.colorIndex !== null ? shown.id : null, colorIndex: shown.colorIndex }
     : null;
+
+  // Marker id → printed letter, so the panel's reference list reads like the text ("b, c, d", not "a, b, c").
+  const markerLetters = useMemo(() => {
+    const letters = new Map<number, string>();
+    for (const v of verses ?? []) for (const [, kind, letter, id] of v.markers ?? []) if (kind === "m") letters.set(id, letter);
+    return letters;
+  }, [verses]);
+
+  const markerDetail =
+    openMarker && books
+      ? {
+          title: `${currentBook?.book ?? ""} ${chapter}:${openMarker.verse}`,
+          onBack: () => setOpenMarker(null),
+          content: (
+            <BibleMarkerDetail
+              key={`${openMarker.kind}:${openMarker.id}`}
+              marker={openMarker}
+              bookOrder={bookOrder}
+              chapter={chapter}
+              books={books}
+              footnote={footnotes.find((f) => f.index === openMarker.id)}
+              onGo={handleSelectReference}
+            />
+          ),
+        }
+      : null;
 
   const highlightDetail = shown
     ? {
@@ -1001,6 +1041,7 @@ export function BibleReader({
               footnoteCountByVerse={footnoteCountByVerse}
               studyNoteVerses={studyNoteVerses}
               onOpenStudy={handleOpenStudy}
+              onOpenMarker={handleOpenMarker}
             />
           )}
         </div>
@@ -1033,10 +1074,12 @@ export function BibleReader({
         onClose={() => {
           setStudyOpen(false);
           setOpenHighlight(null);
+          setOpenMarker(null);
           setPendingNoteLocation(null);
           setDraftNoteId(null);
         }}
-        detail={highlightDetail}
+        detail={highlightDetail ?? markerDetail}
+        markerLetters={markerLetters}
         tab={studyTab}
         onTabChange={setStudyTab}
         bookName={currentBook?.book ?? ""}

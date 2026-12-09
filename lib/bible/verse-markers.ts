@@ -17,12 +17,21 @@ export type BibleVerseMarker = [offset: number, kind: "f" | "m", letter: string,
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
+/**
+ * Footnotes are marked with symbols, marginal references with letters — as in the printed Study Bible and
+ * JW Library. The symbol is the footnote's position within its verse (first "*", second "#"…); the source's own
+ * letter on a footnote is only an index, which is what made every footnote and reference show up as "aa".
+ */
+const FOOTNOTE_SYMBOLS = ["*", "#", "†", "‡", "§", "¶"];
+export const footnoteSymbol = (indexInVerse: number) => FOOTNOTE_SYMBOLS[indexInVerse] ?? `${indexInVerse + 1}`;
+
 /** The verse text as HTML with each marker in place, or null when there is nothing to draw (render the plain text). */
 export function verseMarkersToHtml(text: string, markers: BibleVerseMarker[] | null | undefined): string | null {
   if (!markers || markers.length === 0) return null;
   const sorted = [...markers].sort((a, b) => a[0] - b[0]);
   let html = "";
   let cursor = 0;
+  let footnoteIndex = 0;
   for (const [offset, kind, letter, id] of sorted) {
     if (offset < cursor || offset > text.length) return null;
     // A footnote mark must sit on the "*" it replaces; if the text moved under us, fall back to plain text.
@@ -30,7 +39,8 @@ export function verseMarkersToHtml(text: string, markers: BibleVerseMarker[] | n
     html += escapeHtml(text.slice(cursor, offset));
     const attrs = `data-marker="${kind}" data-l="${escapeHtml(letter)}" data-id="${id}"`;
     if (kind === "f") {
-      html += `<span class="bible-marker" ${attrs}>*</span>`;
+      // The symbol is one non-letter character, so it is still exactly one word token — what the "*" always was.
+      html += `<span class="bible-marker" ${attrs}>${footnoteSymbol(footnoteIndex++)}</span>`;
       cursor = offset + 1;
     } else {
       html += `<span class="bible-marker" ${attrs}></span>`;

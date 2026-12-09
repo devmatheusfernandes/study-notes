@@ -457,13 +457,12 @@ html[data-immersive] [data-app-sidebar] {
   transition: color 0.15s;
 }
 .bible-marker[data-marker="f"] {
-  font-size: 0;
-}
-.bible-marker::after {
-  content: attr(data-l);
-  font-size: 10px;
+  font-style: normal;
+  font-size: 12px;
 }
 .bible-marker[data-marker="m"]::after {
+  content: attr(data-l);
+  font-size: 10px;
   opacity: 0.8;
 }
 .bible-marker:hover {

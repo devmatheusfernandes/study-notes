@@ -44,6 +44,8 @@ interface BibleChapterViewProps {
   studyNoteVerses?: Set<number>;
   /** A footnote/study-note marker was clicked — opens the study panel on that tab. */
   onOpenStudy?: (verse: number, tab: "notas") => void;
+  /** A footnote symbol or reference letter in the text was tapped — opens what it points at in the study panel. Without it the tap falls back to `onOpenStudy`. */
+  onOpenMarker?: (verse: number, marker: { kind: "f" | "m"; id: number; letter: string }) => void;
 }
 
 /** Roughly half the selection pill's rendered width (6 swatches + divider + note button), used only to keep it inside the viewport. */
@@ -110,6 +112,7 @@ export function BibleChapterView({
   footnoteCountByVerse,
   studyNoteVerses,
   onOpenStudy,
+  onOpenMarker,
 }: BibleChapterViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const hadHighlightsRef = useRef(false);
@@ -131,7 +134,15 @@ export function BibleChapterView({
       const letter = el?.closest<HTMLElement>("[data-marker]");
       if (letter) {
         const verse = Number(letter.closest<HTMLElement>("[data-verse]")?.dataset.verse);
-        if (Number.isFinite(verse)) onOpenStudy?.(verse, "notas");
+        if (Number.isFinite(verse)) {
+          if (onOpenMarker) {
+            onOpenMarker(verse, {
+              kind: letter.dataset.marker === "f" ? "f" : "m",
+              id: Number(letter.dataset.id),
+              letter: letter.dataset.l ?? "",
+            });
+          } else onOpenStudy?.(verse, "notas");
+        }
         return;
       }
 
@@ -185,7 +196,7 @@ export function BibleChapterView({
 
     container.addEventListener("click", handleClick);
     return () => container.removeEventListener("click", handleClick);
-  }, [highlights, onHighlightNote, onHighlightMark, onVerseSelected, onBackgroundClick, onOpenStudy]);
+  }, [highlights, onHighlightNote, onHighlightMark, onVerseSelected, onBackgroundClick, onOpenStudy, onOpenMarker]);
 
   // Same delayed selection-popup mechanics as jwpub-chapter-view.tsx —
   // deliberately duplicated rather than shared: that logic was only just

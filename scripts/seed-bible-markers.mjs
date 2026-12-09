@@ -123,15 +123,16 @@ function flattenVerse(html) {
   let out = html
     // The Hebrew-letter headings of acrostic psalms ("ב [bete]") sit between two verses, not in either.
     .replace(/<p [^>]*class="ss"[^>]*>[\s\S]*?<\/p>/g, "")
-    // Footnote and marginal markers: the letter sits in the span, the "tt" span inside is the popup anchor.
-    .replace(/<span data-fnid="(\d+)" class="fn[^"]*">([^<]*)<span[^>]*><\/span><\/span>/g, (_, id, letter) => {
-      markers.push({ kind: "f", letter, id: Number(id) });
-      return FN;
-    })
-    .replace(/<span data-mid="(\d+)" class="m[^"]*">([^<]*)<span[^>]*><\/span><\/span>/g, (_, id, letter) => {
-      markers.push({ kind: "m", letter, id: Number(id) });
-      return MR;
-    })
+    // Footnote and marginal markers, in ONE pass so `markers` keeps reading order — doing the two kinds in
+    // separate passes shuffled them against the sentinels and gave every verse that mixes both the wrong letters.
+    // The letter sits in the span; the "tt" span inside is the popup anchor.
+    .replace(
+      /<span data-(fn|m)id="(\d+)" class="(?:fn|m)[^"]*">([^<]*)<span[^>]*><\/span><\/span>/g,
+      (_, kind, id, letter) => {
+        markers.push({ kind: kind === "fn" ? "f" : "m", letter, id: Number(id) });
+        return kind === "fn" ? FN : MR;
+      }
+    )
     // The verse/chapter number that opens each verse.
     .replace(/<span data-vlid="[^"]*" class="(?:vl|cl)">[\s\S]*?<span class="tt[^>]*><\/span><\/span>/g, "")
     .replace(/<br\s*\/?>|<\/p>|<\/div>/g, " ")
@@ -244,6 +245,9 @@ async function main() {
   if (failures.length) console.log("Exemplos sem alinhamento:", failures.slice(0, 10).join(", "));
   const sample = updates.find((u) => u.id === 28183) ?? updates[0];
   console.log("Exemplo:", JSON.stringify(sample));
+  for (const id of option("show", "").split(",").filter(Boolean)) {
+    console.log(`id ${id}:`, JSON.stringify(updates.find((u) => u.id === Number(id))?.markers ?? null));
+  }
   void END;
 
   if (dry) {

@@ -26,6 +26,7 @@ import type {
 } from "@/app/(app)/bible-actions";
 import { GuideCitationList, parseGuideCitations } from "./guide-citation-list";
 import { JwpubSidePanel } from "./jwpub-side-panel";
+import { footnoteSymbol } from "@/lib/bible/verse-markers";
 import { BibleReferencePreview, BibleReferencesList, CROSS_REFERENCE_SOURCE_LABELS } from "./bible-references-panel";
 
 /**
@@ -66,6 +67,8 @@ interface BibleStudyTabsProps {
   refsLoading: boolean;
   refsTruncated: boolean;
   refsSource: CrossReferenceSource;
+  /** Marginal marker id → printed letter, from the chapter's verse markup (see lib/bible/verse-markers.ts). */
+  markerLetters?: Map<number, string>;
   onChangeRefsSource: (source: CrossReferenceSource) => void;
   books: BibleBook[];
   onSelectReference: (bookOrder: number, chapter: number, verse: number) => void;
@@ -132,7 +135,7 @@ interface BibleStudyPanelProps extends Omit<BibleStudyTabsProps, "onOpenPublicat
  * scripts/bible-study-html.mjs. The database only holds trusted markup, so
  * this component is a plain renderer and never has to sanitize at read time.
  */
-function StudyHtml({ html }: { html: string }) {
+export function StudyHtml({ html }: { html: string }) {
   return (
     <div
       className={cn(
@@ -330,6 +333,7 @@ export function BibleStudyTabs({
   refsLoading,
   refsTruncated,
   refsSource,
+  markerLetters,
   onChangeRefsSource,
   books,
   onSelectReference,
@@ -669,7 +673,7 @@ export function BibleStudyTabs({
                                       `index` is sequential per BOOK (it mirrors the
                                       source's data-fnid), so showing it raw would print
                                       "389" next to the last footnote of Genesis. */}
-                                  <span className="mt-0.5 font-mono text-[10px] text-accent">{index + 1}</span>
+                                  <span className="mt-0.5 w-3 shrink-0 font-mono text-[12px] text-accent">{footnoteSymbol(index)}</span>
                                   <StudyHtml html={footnote.contentHtml} />
                                 </li>
                               ))}
@@ -784,7 +788,7 @@ export function BibleStudyTabs({
                       return (
                         <div key={key} className="flex flex-col gap-1.5">
                           {whole && <VerseHeading verse={group.verse} onClick={narrow(group.verse)} />}
-                          <BibleReferencesList refs={group.items} books={books} onOpenReference={setPreviewRef} />
+                          <BibleReferencesList refs={group.items} books={books} onOpenReference={setPreviewRef} letters={markerLetters} />
                         </div>
                       );
                     })}
