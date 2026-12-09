@@ -282,6 +282,8 @@ export async function parseBibleDb(
   const verseInfo = new Map<number, { bookOrder: number; chapter: number; verse: number | null }>();
   /** Per chapter, the marginal-letter ids in the order they appear — to name each citation group. */
   const letterIdsByChapter = new Map<string, number[]>();
+  /** Per chapter, the verse id each marginal letter is printed in (same order as `letterIdsByChapter`). */
+  const letterVerseByChapter = new Map<string, number[]>();
   const chapterCitationRange = new Map<string, [number, number]>();
 
   let done = 0;
@@ -302,12 +304,17 @@ export async function parseBibleDb(
     }
 
     const letterIds: number[] = [];
+    const letterVerses: number[] = [];
     chapterVerses.forEach((cv, index) => {
       const joined = joinSegments(cv.segments);
       const id = firstVerseId + index;
       const isSuperscription = cv.verse === 0;
       const verse = isSuperscription ? null : cv.verse;
-      for (const marker of joined.markers) if (marker[1] === "m") letterIds.push(marker[3]);
+      for (const marker of joined.markers) {
+        if (marker[1] !== "m") continue;
+        letterIds.push(marker[3]);
+        letterVerses.push(id);
+      }
       verses.push({
         id,
         book: bookNames.get(bookOrder) ?? "",
@@ -321,6 +328,7 @@ export async function parseBibleDb(
       verseInfo.set(id, { bookOrder, chapter, verse });
     });
     letterIdsByChapter.set(`${bookOrder}:${chapter}`, letterIds);
+    letterVerseByChapter.set(`${bookOrder}:${chapter}`, letterVerses);
     const firstCitation = numOrNull(row[5]);
     const lastCitation = numOrNull(row[6]);
     if (firstCitation !== null && lastCitation !== null) chapterCitationRange.set(`${bookOrder}:${chapter}`, [firstCitation, lastCitation]);
@@ -414,6 +422,7 @@ export async function parseBibleDb(
   const crossReferences: ParsedCrossReference[] = [];
   for (const [key, range] of chapterCitationRange) {
     const letterIds = letterIdsByChapter.get(key) ?? [];
+    const letterVerses = letterVerseByChapter.get(key) ?? [];
     const citations = source.rows(
       `SELECT BibleVerseId, FirstBibleVerseId, LastBibleVerseId, SortPosition
        FROM BibleCitation WHERE BibleCitationId BETWEEN ${range[0]} AND ${range[1]}
@@ -438,12 +447,15 @@ export async function parseBibleDb(
       .map((c) => ({ c, group: groupOf.get(`${num(c[0])}:${num(c[3])}`) ?? 0 }))
       .sort((a, b) => a.group - b.group);
     for (const { c, group } of ordered) {
-      const source_ = verseInfo.get(num(c[0]));
+      // The verse that prints the letter is the one the reference belongs to — the citation's own
+      // BibleVerseId can point at a neighbouring verse (Êxodo 32:10's "j" came with 32:9's references).
+      const anchorVerseId = letterVerses[group] ?? num(c[0]);
+      const source_ = verseInfo.get(anchorVerseId);
       const first = verseInfo.get(num(c[1]));
       const last = verseInfo.get(num(c[2]));
       if (!source_ || !first) continue;
-      const rank = (rankByVerse.get(num(c[0])) ?? 0) + 1;
-      rankByVerse.set(num(c[0]), rank);
+      const rank = (rankByVerse.get(anchorVerseId) ?? 0) + 1;
+      rankByVerse.set(anchorVerseId, rank);
       // A range only fits in one chapter; one that crosses keeps just its start.
       const endVerse =
         last && num(c[2]) !== num(c[1]) && last.bookOrder === first.bookOrder && last.chapter === first.chapter ? last.verse : null;
