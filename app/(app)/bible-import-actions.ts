@@ -93,10 +93,65 @@ export async function listBibleCatalog(languageCode: string): Promise<{ entries?
 export interface BeginBibleImportResult {
   translationId?: string;
   stagingId?: string;
+  /** An earlier import's leftovers are still being cleared — call again. */
+  cleaning?: boolean;
   error?: string;
 }
 
 /** Step 1: validates the request, registers the translation as importing and clears any earlier staging rows. */
+/**
+ * The API role the server uses has an 8 s statement timeout, and one statement that moves or deletes a whole
+ * translation (156 000 rows across GIN/btree indexes for the "com Referências" edition) takes longer: the old
+ * single-function swap failed at the very end of the import. Rows are therefore moved and deleted in slices
+ * of a few seconds, a time budget per request, with the browser calling again until it reports done.
+ */
+const STEP_BUDGET_MS = 7_000;
+type Admin = ReturnType<typeof createAdminClient>;
+const IMPORT_TABLES: { key: BibleImportTable; table: string; slice: number }[] = [
+  { key: "verses", table: "bible_verses", slice: 600 },
+  { key: "footnotes", table: "bible_footnotes", slice: 2000 },
+  { key: "studyNotes", table: "bible_study_notes", slice: 500 },
+  { key: "outline", table: "bible_outline", slice: 1000 },
+  { key: "crossReferences", table: "bible_cross_references", slice: 400 },
+  { key: "appendices", table: "bible_appendices", slice: 200 },
+];
+
+/** Deletes (or, with `moveTo`, re-labels) one translation's rows slice by slice. Returns false when out of time. */
+async function chunkedWrite(
+  admin: Admin,
+  spec: { table: string; slice: number },
+  translationId: string,
+  deadline: number,
+  moveTo?: string
+): Promise<boolean> {
+  const nwtOnly = spec.table === "bible_cross_references";
+  for (;;) {
+    if (Date.now() > deadline) return false;
+    let probe = admin.from(spec.table).select("id").eq("translation_id", translationId);
+    if (nwtOnly) probe = probe.eq("source", "nwt");
+    const { data, error } = await probe.order("id", { ascending: true }).range(spec.slice, spec.slice);
+    if (error) throw new Error(error.message);
+    const bound = data?.[0]?.id as number | undefined;
+
+    let write = moveTo
+      ? admin.from(spec.table).update({ translation_id: moveTo }).eq("translation_id", translationId)
+      : admin.from(spec.table).delete().eq("translation_id", translationId);
+    if (nwtOnly) write = write.eq("source", "nwt");
+    if (bound !== undefined) write = write.lt("id", bound);
+    const { error: writeError } = await write;
+    if (writeError) throw new Error(writeError.message);
+    if (bound === undefined) return true;
+  }
+}
+
+/** Deletes everything stored under `translationId`; false when it ran out of time before finishing. */
+async function drainTranslationRows(admin: Admin, translationId: string, deadline: number): Promise<boolean> {
+  for (const spec of IMPORT_TABLES) {
+    if (!(await chunkedWrite(admin, spec, translationId, deadline))) return false;
+  }
+  return true;
+}
+
 export async function beginBibleImport(symbol: string, languageCode: string): Promise<BeginBibleImportResult> {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
@@ -127,8 +182,10 @@ export async function beginBibleImport(symbol: string, languageCode: string): Pr
       });
       if (error) return { error: "Não foi possível registrar a tradução." };
     }
-    const { error: discardError } = await admin.rpc("bible_discard_translation_rows", { p_translation: stagingId });
-    if (discardError) return { error: "Não foi possível preparar a importação." };
+    // Leftovers of an earlier, interrupted import are cleared in slices (see chunkedWrite); the browser calls
+    // again while `cleaning` is set.
+    const clean = await drainTranslationRows(admin, stagingId, Date.now() + STEP_BUDGET_MS);
+    if (!clean) return { translationId, stagingId, cleaning: true };
     return { translationId, stagingId };
   } catch (error) {
     console.error("Erro ao iniciar importação da Bíblia:", error);
@@ -275,44 +332,88 @@ export interface FinishBibleImportInput {
   counts: Record<BibleImportTable, number>;
 }
 
-/** Step 3: checks the staged copy is complete, swaps it in and marks the translation ready. */
-export async function finishBibleImport(input: FinishBibleImportInput): Promise<{ ok: boolean; error?: string }> {
+async function countRows(admin: Admin, table: string, translationId: string): Promise<number | null> {
+  let q = admin.from(table).select("*", { count: "exact", head: true }).eq("translation_id", translationId);
+  if (table === "bible_cross_references") q = q.eq("source", "nwt");
+  const { count, error } = await q;
+  return error ? null : (count ?? 0);
+}
+
+/** The checks every step of step 3 shares: session, symbol, language and that the staging id is this import's. */
+async function checkFinishInput(input: FinishBibleImportInput) {
   const supabase = await createClient();
   const userId = await getSessionUserId(supabase);
-  if (!userId) return { ok: false, error: "Sessão expirada." };
-  if (!isImportableSymbol(input.symbol)) return { ok: false, error: "Bíblia não permitida." };
+  if (!userId) return { error: "Sessão expirada." } as const;
+  if (!isImportableSymbol(input.symbol)) return { error: "Bíblia não permitida." } as const;
   const language = bibleLanguage(input.languageCode);
-  if (!language) return { ok: false, error: "Idioma não disponível." };
+  if (!language) return { error: "Idioma não disponível." } as const;
   const translationId = translationIdFor(input.symbol, language.code);
-  if (input.stagingId !== stagingIdFor(translationId)) return { ok: false, error: "Importação inválida." };
+  if (input.stagingId !== stagingIdFor(translationId)) return { error: "Importação inválida." } as const;
+  return { language, translationId, symbol: input.symbol } as const;
+}
+
+/**
+ * Step 3a: swaps the staged copy in, in slices (see STEP_BUDGET_MS). Called in a loop by the browser — first
+ * with phase "discard" (clears the previous copy, after checking the staged one is complete), then "move" —
+ * until `done`. A translation that isn't ready yet is invisible meanwhile; re-importing a ready one shows a
+ * partial copy for the duration of the swap.
+ */
+export async function swapBibleImportStep(
+  input: FinishBibleImportInput,
+  phase: "discard" | "move"
+): Promise<{ ok: boolean; done?: boolean; error?: string }> {
+  const checked = await checkFinishInput(input);
+  if ("error" in checked) return { ok: false, error: checked.error };
+  const { translationId } = checked;
+  const deadline = Date.now() + STEP_BUDGET_MS;
 
   try {
     const admin = createAdminClient();
+    if (phase === "discard") {
+      for (const { key, table } of IMPORT_TABLES) {
+        const stored = await countRows(admin, table, input.stagingId);
+        if (stored === null) return { ok: false, error: "Não foi possível conferir a importação." };
+        if (stored !== input.counts[key]) {
+          return { ok: false, error: `Importação incompleta (${key}: ${stored} de ${input.counts[key]}).` };
+        }
+      }
+      if (input.counts.verses < 31_000) return { ok: false, error: "A Bíblia importada está incompleta." };
+      return { ok: true, done: await drainTranslationRows(admin, translationId, deadline) };
+    }
+    for (const spec of IMPORT_TABLES) {
+      if (!(await chunkedWrite(admin, spec, input.stagingId, deadline, translationId))) return { ok: true, done: false };
+    }
+    return { ok: true, done: true };
+  } catch (error) {
+    console.error("Erro ao trocar a Bíblia importada:", error);
+    return { ok: false, error: "Não foi possível concluir a importação." };
+  }
+}
 
-    const tables: [BibleImportTable, string][] = [
-      ["verses", "bible_verses"],
-      ["footnotes", "bible_footnotes"],
-      ["studyNotes", "bible_study_notes"],
-      ["outline", "bible_outline"],
-      ["crossReferences", "bible_cross_references"],
-      ["appendices", "bible_appendices"],
-    ];
+/** Step 3b: the copy is in place — records the translation as ready. */
+export async function finishBibleImport(input: FinishBibleImportInput): Promise<{ ok: boolean; error?: string }> {
+  const checked = await checkFinishInput(input);
+  if ("error" in checked) return { ok: false, error: checked.error };
+  const { language, translationId, symbol } = checked;
+
+  try {
+    const admin = createAdminClient();
     const stored: Record<string, number> = {};
-    for (const [key, table] of tables) {
-      const { count, error } = await admin.from(table).select("*", { count: "exact", head: true }).eq("translation_id", input.stagingId);
-      if (error) return { ok: false, error: "Não foi possível conferir a importação." };
-      stored[key] = count ?? 0;
-      if (stored[key] !== input.counts[key]) {
-        return { ok: false, error: `Importação incompleta (${key}: ${stored[key]} de ${input.counts[key]}).` };
+    for (const { key, table } of IMPORT_TABLES) {
+      const count = await countRows(admin, table, translationId);
+      if (count === null) return { ok: false, error: "Não foi possível conferir a importação." };
+      stored[key] = count;
+      if (count !== input.counts[key]) {
+        return { ok: false, error: `Importação incompleta (${key}: ${count} de ${input.counts[key]}).` };
       }
     }
     if (stored.verses < 31_000) return { ok: false, error: "A Bíblia importada está incompleta." };
 
     // Fresh copy of the source facts, so what is stored describes the file that was imported.
-    const source = await fetchBibleSourceFile(input.symbol, language.code);
+    const source = await fetchBibleSourceFile(symbol, language.code);
 
     // Highlights only carry across identical wording — keep the guessed family only when a sibling confirms it.
-    let family = textFamilyGuess(input.symbol, language.code);
+    let family = textFamilyGuess(symbol, language.code);
     const { data: siblings } = await admin
       .from("bible_translations")
       .select("id")
@@ -321,13 +422,7 @@ export async function finishBibleImport(input: FinishBibleImportInput): Promise<
       .neq("id", translationId)
       .limit(1);
     const sibling = siblings?.[0]?.id as string | undefined;
-    if (sibling && !(await sameWording(admin, input.stagingId, sibling))) family = `${input.symbol}-${language.code}`;
-
-    const { error: swapError } = await admin.rpc("bible_finish_import", { p_staging: input.stagingId, p_final: translationId });
-    if (swapError) {
-      console.error("Erro ao trocar a Bíblia importada:", swapError.message);
-      return { ok: false, error: "Não foi possível concluir a importação." };
-    }
+    if (sibling && !(await sameWording(admin, translationId, sibling))) family = `${symbol}-${language.code}`;
 
     const { error: updateError } = await admin
       .from("bible_translations")
@@ -365,9 +460,10 @@ export async function abortBibleImport(stagingId: string): Promise<{ ok: boolean
   if (!userId || !isStagingId(stagingId)) return { ok: false };
   try {
     const admin = createAdminClient();
-    await admin.rpc("bible_discard_translation_rows", { p_translation: stagingId });
+    // Best effort within one time budget; what is left is cleared by the next import's begin step.
+    const clean = await drainTranslationRows(admin, stagingId, Date.now() + STEP_BUDGET_MS);
     const translationId = stagingId.replace(/^stg-/, "");
-    await admin.from("bible_translations").delete().eq("id", translationId).eq("status", "importing");
+    if (clean) await admin.from("bible_translations").delete().eq("id", translationId).eq("status", "importing");
     return { ok: true };
   } catch {
     return { ok: false };

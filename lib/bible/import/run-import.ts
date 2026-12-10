@@ -5,6 +5,7 @@ import {
   appendBibleImportBatch,
   beginBibleImport,
   finishBibleImport,
+  swapBibleImportStep,
   type BibleImportTable,
 } from "@/app/(app)/bible-import-actions";
 import { parseBibleJwpub } from "./parse-bible-jwpub";
@@ -71,7 +72,13 @@ export async function importBibleFromJw(
   languageCode: string,
   onProgress: (progress: BibleImportProgress) => void
 ): Promise<{ translationId: string }> {
-  const begun = await beginBibleImport(symbol, languageCode);
+  let begun = await beginBibleImport(symbol, languageCode);
+  // An interrupted import's rows are cleared in slices; keep asking until that is done.
+  for (let attempt = 0; begun.cleaning && attempt < 200; attempt++) {
+    onProgress({ label: "Limpando uma importação anterior", fraction: 0 });
+    begun = await beginBibleImport(symbol, languageCode);
+  }
+  if (begun.cleaning) throw new Error("Não foi possível limpar a importação anterior. Tente de novo.");
   if (begun.error || !begun.stagingId || !begun.translationId) throw new Error(begun.error ?? "Não foi possível iniciar a importação.");
   const { stagingId, translationId } = begun;
 
@@ -107,8 +114,7 @@ export async function importBibleFromJw(
       }
     }
 
-    onProgress({ label: "Concluindo", fraction: 0.99 });
-    const finished = await finishBibleImport({
+    const finishInput = {
       stagingId,
       symbol,
       languageCode,
@@ -120,7 +126,19 @@ export async function importBibleFromJw(
         crossReferences: bible.crossReferences.length,
         appendices: bible.appendices.length,
       },
-    });
+    };
+    // The swap is done in slices — the database refuses a statement that runs past a few seconds.
+    for (const phase of ["discard", "move"] as const) {
+      onProgress({ label: phase === "discard" ? "Conferindo" : "Concluindo", fraction: 0.98 });
+      for (let step = 0; ; step++) {
+        const result = await swapBibleImportStep(finishInput, phase);
+        if (!result.ok) throw new Error(result.error ?? "Não foi possível concluir a importação.");
+        if (result.done) break;
+        if (step > 2_000) throw new Error("A importação demorou demais para concluir.");
+        onProgress({ label: phase === "discard" ? "Conferindo" : "Concluindo", fraction: 0.98 });
+      }
+    }
+    const finished = await finishBibleImport(finishInput);
     if (!finished.ok) throw new Error(finished.error ?? "Não foi possível concluir a importação.");
     onProgress({ label: "Pronto", fraction: 1 });
     return { translationId };
