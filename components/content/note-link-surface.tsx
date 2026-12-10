@@ -1,7 +1,8 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { ExternalLink, Maximize2, Minimize2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { parseNotePreview } from "@/lib/note-preview";
 import type { Note } from "@/lib/store/notes-store";
 import { JwpubSidePanel } from "./jwpub-side-panel";
@@ -27,13 +28,45 @@ interface NoteLinkSurfaceProps {
  */
 export function NoteLinkSurface({ open, note, fallbackTitle, onOpen, onClose }: NoteLinkSurfaceProps) {
   const preview = note ? parseNotePreview(note.body) : null;
+  const [expanded, setExpanded] = useState(false);
+  // Back to the short preview whenever the panel closes (adjust-state-during-render).
+  if (!open && expanded) setExpanded(false);
+
+  const iconButton = "shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground";
 
   return (
     <JwpubSidePanel
       open={open}
       title={note?.title || fallbackTitle || "Nota"}
       onClose={onClose}
-      headerActions={<RsvpButton size="sm" title={note?.title || fallbackTitle || "Nota"} html={note?.body} />}
+      headerActions={
+        <>
+          {note && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-label={expanded ? "Mostrar prévia" : "Mostrar nota completa aqui"}
+              title={expanded ? "Mostrar prévia" : "Mostrar nota completa aqui"}
+              aria-pressed={expanded}
+              className={cn(iconButton, expanded && "bg-secondary text-foreground")}
+            >
+              {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </button>
+          )}
+          {note && onOpen && (
+            <button
+              type="button"
+              onClick={onOpen}
+              aria-label="Abrir nota"
+              title="Abrir nota"
+              className={iconButton}
+            >
+              <ExternalLink className="size-4" />
+            </button>
+          )}
+          <RsvpButton size="sm" title={note?.title || fallbackTitle || "Nota"} html={note?.body} />
+        </>
+      }
     >
       {!note ? (
         <p className="text-[13.5px] text-muted-foreground">
@@ -41,13 +74,17 @@ export function NoteLinkSurface({ open, note, fallbackTitle, onOpen, onClose }: 
         </p>
       ) : (
         <div className="flex flex-col gap-3" data-zoomable-images>
-          {onOpen ? (
-            <Button variant="outline" size="sm" leftIcon={<ExternalLink />} onClick={onOpen}>
-              Abrir nota
-            </Button>
-          ) : (
+          {!onOpen && (
             <p className="text-[12px] text-muted-foreground">Nota de quem compartilhou com você · só leitura</p>
           )}
+          {expanded ? (
+            // Tiptap-schema HTML, same trust level the editor and card previews already render it at.
+            <div
+              className="text-[13.5px] leading-relaxed text-foreground/90 [&_img]:max-w-full [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+              dangerouslySetInnerHTML={{ __html: note.body }}
+            />
+          ) : (
+            <>
           {preview?.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element -- a preview thumbnail, same treatment note-card.tsx already gives it
             <img src={preview.imageUrl} alt="" className="max-w-full" />
@@ -73,6 +110,8 @@ export function NoteLinkSurface({ open, note, fallbackTitle, onOpen, onClose }: 
             />
           ) : (
             <p className="text-[13.5px] text-muted-foreground">Nota vazia.</p>
+          )}
+            </>
           )}
         </div>
       )}
