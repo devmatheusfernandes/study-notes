@@ -89,6 +89,30 @@ export function JwlibraryHighlightDetail({
     };
   }, [noteId]);
 
+  // Leaving the card ends editing and keeps a half-typed tag. Blur alone isn't enough: a click on an
+  // inert area of the panel (or the page) can leave the tag field "focused" as far as React knows, so
+  // the card stayed in editing mode until the field was emptied by hand.
+  const leaveRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    leaveRef.current = () => {
+      setFocused(false);
+      if (adding && query.trim()) void submitTag();
+      setAdding(false);
+    };
+  });
+  useEffect(() => {
+    if (!focused) return;
+    function onPointerDown(e: PointerEvent) {
+      const target = e.target as Element | null;
+      if (!target || cardRef.current?.contains(target)) return;
+      // Menus/vaults opened from the card live in portals; using them is not leaving.
+      if (target.closest('[role="menu"], [role="dialog"], [data-radix-popper-content-wrapper]')) return;
+      leaveRef.current();
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [focused]);
+
   const editing = focused;
   const hex = colorIndex != null ? JWLIBRARY_HIGHLIGHT_COLORS[colorIndex]?.hex : undefined;
   const noteTags = allTags.filter((t) => tagIds.includes(t.id));
@@ -167,11 +191,8 @@ export function JwlibraryHighlightDetail({
         onFocusCapture={() => setFocused(true)}
         onBlur={(e) => {
           if (cardRef.current?.contains(e.relatedTarget as Node | null)) return;
-          setFocused(false);
-          // Clicking away with a half-typed tag keeps it, like the note text — it
-          // used to be thrown away unless Enter was pressed.
-          if (adding && query.trim()) void submitTag();
-          setAdding(false);
+          // Clicking away with a half-typed tag keeps it, like the note text.
+          leaveRef.current();
         }}
         // Touches the panel's edges and header: cancels the padding the host's body gives its content.
         style={{
