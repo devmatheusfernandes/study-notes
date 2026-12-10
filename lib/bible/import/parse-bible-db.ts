@@ -178,7 +178,7 @@ function flattenSegment(rawInner: string): Segment {
   let out = "";
   const markers: ParsedMarker[] = [];
   const token =
-    /<span data-(fn|m)id="(\d+)" class="(?:fn|m)[^"]*">([^<]*)<span[^>]*><\/span><\/span>|<br\s*\/?>|<[^>]+>|[^<]+/g;
+    /<span data-(fn|m)id="(\d+)" class="(?:fn|m)[^"]*">(?:<span[^>]*><\/span>)*([^<]*)<span[^>]*><\/span><\/span>|<br\s*\/?>|<[^>]+>|[^<]+/g;
 
   const append = (chunk: string) => {
     for (const ch of chunk) {
@@ -420,11 +420,28 @@ export async function parseBibleDb(
   // ── Cross references ──────────────────────────────────────────────────
   report("Lendo as referências", 0);
   const crossReferences: ParsedCrossReference[] = [];
+  // The column that tells which marginal letter a citation belongs to is `SortPosition` in the NWT study
+  // edition. The older "com Referências" edition (Rbi8) has no such column: its citations carry the
+  // chapter-wide ordinal of the letter they belong to in `BlockNumber` (the n-th `data-mid` of the chapter),
+  // with no verse id. Read the real columns instead of assuming.
+  const citationColumns = source.rows("PRAGMA table_info(BibleCitation)").map((r) => String(r[1]));
+  const sortColumn = ["SortPosition", "Slot", "SlotNumber", "Position", "SortOrder", "Sequence", "Ordinal"].find((c) =>
+    citationColumns.includes(c)
+  );
+  const byBlock = !sortColumn && citationColumns.includes("BlockNumber");
+  if (!sortColumn && !byBlock) {
+    throw new Error(
+      `Este arquivo não traz as referências marginais no formato esperado (colunas de BibleCitation: ${citationColumns.join(", ") || "tabela ausente"}).`
+    );
+  }
+  const citationSelect = byBlock
+    ? "0, FirstBibleVerseId, LastBibleVerseId, BlockNumber"
+    : `BibleVerseId, FirstBibleVerseId, LastBibleVerseId, ${sortColumn}`;
   for (const [key, range] of chapterCitationRange) {
     const letterIds = letterIdsByChapter.get(key) ?? [];
     const letterVerses = letterVerseByChapter.get(key) ?? [];
     const citations = source.rows(
-      `SELECT BibleVerseId, FirstBibleVerseId, LastBibleVerseId, SortPosition
+      `SELECT ${citationSelect}
        FROM BibleCitation WHERE BibleCitationId BETWEEN ${range[0]} AND ${range[1]}
        ORDER BY BibleCitationId`
     );
