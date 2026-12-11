@@ -1116,6 +1116,7 @@ function BibleReaderContent({
         tab={studyTab}
         onTabChange={setStudyTab}
         bookName={currentBook?.book ?? ""}
+        bookOrder={currentBook?.bookOrder ?? null}
         chapter={chapter}
         selectedVerse={selectedVerse}
         onClearVerse={() => setSelectedVerse(null)}

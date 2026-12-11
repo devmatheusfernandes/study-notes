@@ -56,6 +56,8 @@ type WithVerse<T> = T & { verse: number | null };
  */
 interface BibleStudyTabsProps {
   bookName: string;
+  /** Canonical 1-66 order of the book — the host already knows it, so the Traduções tab needn't wait for `books`. */
+  bookOrder?: number | null;
   chapter: number;
   /** `null` means "nothing tapped yet" — the panel then shows the whole chapter instead of an empty state. */
   selectedVerse: number | null;
@@ -232,7 +234,6 @@ function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
   const others = useMemo(() => library.filter((id) => id !== primary), [library, primary]);
   const [names, setNames] = useState<Map<string, BibleTranslationInfo>>(new Map());
   const [texts, setTexts] = useState<Record<string, { verses?: BibleVerseRow[]; error?: string }>>({});
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,13 +246,12 @@ function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
   useEffect(() => {
     if (bookOrder === null || others.length === 0) return;
     let cancelled = false;
-    setLoading(true);
+    setTexts({});
     void Promise.all(
       others.map(async (id) => [id, await loadBibleChapterVerses(bookOrder, chapter, id)] as const)
     ).then((entries) => {
       if (cancelled) return;
       setTexts(Object.fromEntries(entries));
-      setLoading(false);
     });
     return () => {
       cancelled = true;
@@ -262,7 +262,7 @@ function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
     return <EmptyHint>Adicione outra tradução à sua biblioteca em Configurações para compará-las aqui.</EmptyHint>;
   }
   if (bookOrder === null) return <EmptyHint>Não foi possível identificar o livro.</EmptyHint>;
-  if (loading && Object.keys(texts).length === 0) return <BibleStudyRowsSkeleton />;
+  if (Object.keys(texts).length === 0) return <BibleStudyRowsSkeleton />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -458,6 +458,7 @@ export function BibleStudyTabs({
   tab,
   onTabChange,
   hideTabBar = false,
+  bookOrder: bookOrderProp,
 }: BibleStudyTabsProps) {
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -973,7 +974,7 @@ export function BibleStudyTabs({
         <TabsContent value="traducoes" className="flex flex-col gap-3">
           {tab === "traducoes" && (
             <TranslationsTab
-              bookOrder={books.find((b) => b.book === bookName)?.bookOrder ?? null}
+              bookOrder={bookOrderProp ?? books.find((b) => b.book === bookName)?.bookOrder ?? null}
               chapter={chapter}
               window={
                 selectedVerse !== null

@@ -638,6 +638,7 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
           {viewBookOrder !== null && viewChapter !== null && (
             <BibleStudyTabs
               bookName={viewBookName}
+              bookOrder={viewBookOrder}
               chapter={viewChapter}
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
