@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookMarked, Film, NotebookPen, Play } from "lucide-react";
+import { BookMarked, Film, Languages, NotebookPen, Play } from "lucide-react";
+import { useBibleLibrary } from "@/hooks/use-bible-library";
+import { loadBibleChapterVerses } from "@/lib/offline/bible-offline";
+import { listBibleTranslations, type BibleTranslationInfo } from "@/app/(app)/bible-translations-actions";
+import type { BibleVerseRow } from "@/app/(app)/bible-actions";
+import { BibleVerseText } from "./bible-verse-text";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { VerseRange } from "@/lib/bible/verse-scope";
@@ -35,7 +40,7 @@ import { BibleReferencePreview, BibleReferencesList, CROSS_REFERENCE_SOURCE_LABE
  * user's OWN notes that merely cite this text. The Bible's highlights have no
  * tab: they are painted on the text itself, which opens them in place.
  */
-export type BibleStudyTab = "notas" | "videos" | "guia" | "pessoal";
+export type BibleStudyTab = "notas" | "videos" | "guia" | "traducoes" | "pessoal";
 
 type NotasFilter = "todos" | "estudo" | "rodape";
 
@@ -197,6 +202,104 @@ function VerseHeading({ verse, onClick }: { verse: number | null; onClick: () =>
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
   return <p className="py-6 text-center text-[13px] text-muted-foreground">{children}</p>;
+}
+
+/** Public registry, identical for everyone — fetched once per session. */
+let translationNamesPromise: Promise<Map<string, BibleTranslationInfo>> | null = null;
+function loadTranslationNames() {
+  translationNamesPromise ??= listBibleTranslations()
+    .then(({ translations }) => new Map((translations ?? []).map((t) => [t.id, t] as const)))
+    .catch(() => {
+      translationNamesPromise = null;
+      return new Map<string, BibleTranslationInfo>();
+    });
+  return translationNamesPromise;
+}
+
+interface TranslationsTabProps {
+  bookOrder: number | null;
+  chapter: number;
+  /** Inclusive verse window; null = the whole chapter. */
+  window: VerseRange | null;
+}
+
+/**
+ * The verses being read, in every OTHER Bible of the user's library. Reads the
+ * device copy when that Bible is downloaded, else the server (loadBibleChapterVerses).
+ */
+function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
+  const { library, primary } = useBibleLibrary();
+  const others = useMemo(() => library.filter((id) => id !== primary), [library, primary]);
+  const [names, setNames] = useState<Map<string, BibleTranslationInfo>>(new Map());
+  const [texts, setTexts] = useState<Record<string, { verses?: BibleVerseRow[]; error?: string }>>({});
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadTranslationNames().then((map) => !cancelled && setNames(map));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (bookOrder === null || others.length === 0) return;
+    let cancelled = false;
+    setLoading(true);
+    void Promise.all(
+      others.map(async (id) => [id, await loadBibleChapterVerses(bookOrder, chapter, id)] as const)
+    ).then((entries) => {
+      if (cancelled) return;
+      setTexts(Object.fromEntries(entries));
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bookOrder, chapter, others]);
+
+  if (others.length === 0) {
+    return <EmptyHint>Adicione outra tradução à sua biblioteca em Configurações para compará-las aqui.</EmptyHint>;
+  }
+  if (bookOrder === null) return <EmptyHint>Não foi possível identificar o livro.</EmptyHint>;
+  if (loading && Object.keys(texts).length === 0) return <BibleStudyRowsSkeleton />;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {others.map((id) => {
+        const info = names.get(id);
+        const entry = texts[id];
+        const verses = (entry?.verses ?? []).filter(
+          (v) => !window || (v.verse !== null && v.verse >= window.from && v.verse <= window.to)
+        );
+        return (
+          <div key={id} className="flex flex-col gap-1.5 rounded-2xl bg-secondary px-4 py-3">
+            <span className="font-mono text-[11px] tracking-[0.04em] text-accent">
+              {info?.name ?? id}
+            </span>
+            {entry?.error ? (
+              <p className="text-[13px] text-muted-foreground">{entry.error}</p>
+            ) : verses.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">Texto não disponível nesta tradução.</p>
+            ) : (
+              verses.map((v) => (
+                <p key={v.id} className="text-[14px] leading-relaxed text-foreground/90">
+                  {v.verse !== null && (
+                    <sup className="mr-1 font-mono text-[10px] text-muted-foreground">{v.verse}</sup>
+                  )}
+                  {v.text ? (
+                    <BibleVerseText text={v.text} markers={v.markers} />
+                  ) : (
+                    <span className="text-muted-foreground">texto não disponível nesta tradução</span>
+                  )}
+                </p>
+              ))
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** "Salmo 37:11", "Salmo 37:11, 29", or just the chapter when the reference names no verse. */
@@ -579,6 +682,10 @@ export function BibleStudyTabs({
                 <span className="ml-1 font-mono text-[10px]">{refs.length + guideCitations.length}</span>
               )}
             </TabsTrigger>
+            <TabsTrigger value="traducoes" className={tabPillClass("traducoes")}>
+              <Languages className="size-3" />
+              Traduções
+            </TabsTrigger>
             {noteMentions !== undefined && (
               <TabsTrigger value="pessoal" className={tabPillClass("pessoal")}>
                 <NotebookPen className="size-3" />
@@ -861,6 +968,20 @@ export function BibleStudyTabs({
               </>
             );
           })()}
+        </TabsContent>
+
+        <TabsContent value="traducoes" className="flex flex-col gap-3">
+          {tab === "traducoes" && (
+            <TranslationsTab
+              bookOrder={books.find((b) => b.book === bookName)?.bookOrder ?? null}
+              chapter={chapter}
+              window={
+                selectedVerse !== null
+                  ? { from: selectedVerse, to: selectedVerse }
+                  : (verseRange ?? null)
+              }
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="pessoal" className="flex flex-col gap-3">
