@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { createQuotaSafeStorage } from "@/lib/store/quota-safe-storage";
 import type { SyncStatus } from "@/components/content/sync-status";
 import { typeFromFileName, formatFileSize, type NoteType } from "@/lib/file-types";
 import { formatRelativeMeta } from "@/lib/format-date";
@@ -1002,6 +1003,14 @@ export const useNotesStore = create<NotesStore>()(
     {
       name: "study-notes:notes",
       skipHydration: true,
+      storage: createJSONStorage(() =>
+        createQuotaSafeStorage((state) => {
+          const ops = (state.pendingOps ?? []) as Array<{ entityId?: string }>;
+          const pending = new Set(ops.map((o) => o.entityId));
+          const notes = ((state.notes ?? []) as Array<{ id: string }>).filter((n) => pending.has(n.id));
+          return { ...state, notes };
+        })
+      ),
       partialize: (s) => ({ notes: s.notes, folders: s.folders, tags: s.tags, pendingOps: s.pendingOps }),
     }
   )
