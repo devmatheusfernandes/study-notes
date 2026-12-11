@@ -273,10 +273,7 @@ function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
           (v) => !window || (v.verse !== null && v.verse >= window.from && v.verse <= window.to)
         );
         return (
-          <div key={id} className="flex flex-col gap-1.5 rounded-2xl bg-secondary px-4 py-3">
-            <span className="font-mono text-[11px] tracking-[0.04em] text-accent">
-              {info?.name ?? id}
-            </span>
+          <div key={id} className="flex flex-col gap-1.5">
             {entry?.error ? (
               <p className="text-[13px] text-muted-foreground">{entry.error}</p>
             ) : verses.length === 0 ? (
@@ -295,6 +292,9 @@ function TranslationsTab({ bookOrder, chapter, window }: TranslationsTabProps) {
                 </p>
               ))
             )}
+            <span className="font-mono text-[10px] tracking-[0.04em] text-muted-foreground/70">
+              {info?.name ?? id}
+            </span>
           </div>
         );
       })}
