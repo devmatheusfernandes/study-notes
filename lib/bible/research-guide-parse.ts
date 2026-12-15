@@ -39,8 +39,11 @@ const VERSE_HEADING = /<p\b[^>]*class="se"[^>]*>\s*<a\b[^>]*href="jwpub:\/\/b\/N
  *       not just the first — that Perspicaz link alone stands for six
  *       different articles — and imports Extract.Caption/RefMepsDocumentId,
  *       which is where the cited article's name actually lives.
+ *   4 — re-import after the decode fix in `lib/jwpub/crypto.ts`
+ *       (`looksLikeHtml`): ~0.4% of excerpts (e.g. Perspicaz "Galo, Canto do")
+ *       had been stored as binary noise, which the Guia tab showed as "�".
  */
-export const RESEARCH_GUIDE_IMPORT_VERSION = 3;
+export const RESEARCH_GUIDE_IMPORT_VERSION = 4;
 
 export interface ResearchGuideVerseBlock {
   bookOrder: number;
