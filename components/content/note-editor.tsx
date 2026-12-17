@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/toaster";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
+import { ScrollProgress } from "@/components/ui/scroll-progress";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
 import { HistoryVaultButton } from "@/components/layout/history-vault-button";
 import { SyncStatusIndicator } from "@/components/content/sync-status";
@@ -1075,6 +1076,9 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
               <NoteTranscriptPanel transcript={transcript} />
             </div>
           )}
+
+          {/* Just under the header, so it stays at the top of the screen when the header tucks itself away. */}
+          <ScrollProgress className="absolute inset-x-0 top-full" />
         </div>
 
         {/* The ink layer spans this whole column, not just the text's reading

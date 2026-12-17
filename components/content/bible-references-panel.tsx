@@ -39,17 +39,16 @@ interface BibleReferencesListProps {
   books: BibleBook[];
   /** A reference was tapped: the host swaps its body for that text, with a way back. */
   onOpenReference: (ref: CrossReference) => void;
-  /** Marker id → the letter printed in the verse text (from the chapter's own markup). Without it the letters are counted from "a". */
+  /** Marker id → the letter printed in the verse text (from the chapter's own markup). A marker not in it gets no letter. */
   letters?: Map<number, string>;
 }
 
 /**
  * Groups references by their marginal letter.
  *
- * `marker` is a chapter-wide position counter in the source, not a per-verse
- * index — Genesis 1:1's single marker is 1 while 1:2's are 2, 3 and 4. So the
- * displayed letter is the *rank* of the distinct markers within this verse,
- * which is what actually reads as "a, b, c" next to the text. `extended`
+ * `marker` is a chapter-wide position counter, not the letter itself, so the
+ * letter comes from the verse text. It is never made up: counting from "a"
+ * showed "a, b, c" beside a verse that prints "m, n, o". `extended`
  * references have no marker at all and fall into one unlabeled group.
  */
 function groupByMarker(
@@ -63,18 +62,8 @@ function groupByMarker(
     else groups.set(ref.marker, [ref]);
   }
 
-  const entries = [...groups.entries()];
-  const lettered = entries.length > 1 && entries.every(([marker]) => marker !== null);
-
-  return entries.map(([marker, groupRefs], index) => ({
-    // The letter the verse actually prints, when known — it runs on through the chapter ("b, c, d" in Gênesis
-    // 1:2), so counting from "a" here contradicted the text. Even a lone group gets it ("a" at Gênesis 1:1).
-    letter:
-      marker !== null && letters?.has(marker)
-        ? (letters.get(marker) ?? null)
-        : lettered
-          ? String.fromCharCode(97 + index)
-          : null,
+  return [...groups.entries()].map(([marker, groupRefs]) => ({
+    letter: marker === null ? null : (letters?.get(marker) ?? null),
     refs: groupRefs,
   }));
 }

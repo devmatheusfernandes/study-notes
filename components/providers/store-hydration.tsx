@@ -54,8 +54,10 @@ export function StoreHydration() {
             useNotesStore.setState({ hydrated: true });
             break;
           }
-          // Out of attempts' patience for the first paint: show what we have.
-          if (attempt === 0) useNotesStore.setState({ hydrated: true });
+          // Out of patience for the first paint: show what we have. With nothing
+          // cached and a connection, one failure isn't an answer yet (a cold
+          // start often misses once) — keep loading rather than claim "no notes".
+          if (attempt >= 1 || !navigator.onLine) useNotesStore.setState({ hydrated: true });
           await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
         }
         void useNotesStore.getState().syncPendingOps();

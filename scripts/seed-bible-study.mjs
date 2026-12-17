@@ -325,6 +325,9 @@ try {
     crossRefs
   );
 
+  // The source's verse for a reference is often a neighbouring one; the printed letter decides (migration 0061).
+  await client.query("select public.bible_anchor_cross_references()");
+
   await client.query("commit");
   console.log("OK — conteúdo da Bíblia de Estudo populado.");
 } catch (error) {

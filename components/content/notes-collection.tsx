@@ -18,6 +18,7 @@ import { useSelectionStore } from "@/lib/store/selection-store";
 import { useSearchStore } from "@/lib/store/search-store";
 import { matchesSearch } from "@/lib/search";
 import { useHydrated } from "@/components/providers/store-hydration";
+import { NotesCollectionSkeleton } from "@/components/content/notes-collection-skeleton";
 import { FileDropZone } from "./file-drop-zone";
 import { TagPickerVault } from "./tag-picker-vault";
 import { FolderPickerVault } from "./folder-picker-vault";
@@ -495,9 +496,10 @@ export function NotesCollection({
   };
 
   if (!hydrated) {
-    // Placeholder that matches the server render, avoiding a flash of seed data
-    // being reordered once localStorage rehydrates.
-    return <div className="flex-1 px-4 py-6 sm:px-6" aria-hidden />;
+    // Matches the server render, avoiding a flash of seed data being reordered
+    // once localStorage rehydrates — and shows that something is loading on a
+    // first visit, when there is nothing cached to paint.
+    return <NotesCollectionSkeleton dock={false} folders={showFolders} />;
   }
 
   return (

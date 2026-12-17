@@ -282,6 +282,8 @@ async function main() {
       );
       process.stdout.write(`\rGravando… ${Math.min(i + BATCH, updates.length)}/${updates.length}`);
     }
+    // The marginal references follow the letters just written (migration 0061).
+    await client.query("select public.bible_anchor_cross_references()");
     await client.query("commit");
     console.log("\nOK — public.bible_verses.markers preenchida.");
   } catch (error) {

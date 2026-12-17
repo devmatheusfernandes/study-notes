@@ -367,13 +367,13 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
     ...studyParams,
     enabled: tabEnabled("notas") || tabEnabled("guia"),
   });
-  const refs = useMemo(() => refsOfPrintedMarkers(allRefs, verses), [allRefs, verses]);
+  const refs = useMemo(() => refsOfPrintedMarkers(allRefs, displayVerses), [allRefs, displayVerses]);
   // Marker id → the letter the verse prints, so the list's letters match the text (as in the /bible reader).
   const markerLetters = useMemo(() => {
     const letters = new Map<number, string>();
-    for (const v of displayVerses ?? verses ?? []) for (const [, kind, letter, id] of v.markers ?? []) if (kind === "m") letters.set(id, letter);
+    for (const v of displayVerses ?? []) for (const [, kind, letter, id] of v.markers ?? []) if (kind === "m") letters.set(id, letter);
     return letters;
-  }, [displayVerses, verses]);
+  }, [displayVerses]);
   // Notas is one tab now (study notes, footnotes and cross references), so it alone enables both hooks.
   const { footnotes, studyNotes, studyLoading } = useBibleFootnotesAndStudyNotes({
     ...studyParams,

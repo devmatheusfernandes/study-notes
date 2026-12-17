@@ -32,9 +32,20 @@ function NoteCardSkeleton({ className }: { className?: string }) {
 }
 
 /** Placeholder shown while the leaf page for a NotesCollection route streams in. */
-export function NotesCollectionSkeleton() {
+export function NotesCollectionSkeleton({ dock = true, folders = false }: { dock?: boolean; folders?: boolean }) {
   return (
-    <div className="relative flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6 pb-24">
+    <div className="relative flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6 pb-24" aria-busy="true" aria-label="Carregando">
+      {folders && (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-7 w-52 rounded-full" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-16 rounded-3xl" />
+            <Skeleton className="h-16 rounded-3xl" />
+            <Skeleton className="h-16 rounded-3xl" />
+          </div>
+        </div>
+      )}
+
       {/* Pinned Section */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
@@ -59,8 +70,8 @@ export function NotesCollectionSkeleton() {
         </div>
       </div>
 
-      {/* Floating Bottom Prompt Dock Skeleton */}
-      <div className="fixed bottom-4 left-1/2 z-20 w-full max-w-xl -translate-x-1/2 px-4 pointer-events-none">
+      {/* Floating Bottom Prompt Dock Skeleton — left out when the page already has the real dock. */}
+      {dock && <div className="fixed bottom-4 left-1/2 z-20 w-full max-w-xl -translate-x-1/2 px-4 pointer-events-none">
         <div className="flex h-12 w-full items-center justify-between gap-3 rounded-full border border-border/80 bg-card/90 px-4 shadow-xl backdrop-blur-md">
           <div className="flex items-center gap-2.5">
             <Skeleton className="size-3.5 rounded-full" />
@@ -68,7 +79,7 @@ export function NotesCollectionSkeleton() {
           </div>
           <Skeleton className="size-8 rounded-full" />
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   sectionEnd,
   setHeadingCollapsed,
   topLevelChildren,
+  type TopLevelChild,
 } from "@/lib/tiptap/collapsible-headings";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,24 @@ interface OutlineItem {
   /** Has something under it, so it can be collapsed. */
   collapsible: boolean;
   collapsed: boolean;
+  /** The first words under it. */
+  preview: string;
+}
+
+/** Enough for about three lines of the column. */
+const PREVIEW_LENGTH = 140;
+
+/** The start of the section that opens at `children[index]`, stopping at its first sub-heading. */
+function sectionPreview(children: TopLevelChild[], index: number): string {
+  let text = "";
+  for (let i = index + 1; i < children.length && text.length <= PREVIEW_LENGTH; i++) {
+    const { node } = children[i];
+    if (node.type.name === "heading") break;
+    text = `${text} ${node.textBetween(0, node.content.size, " ")}`.trim();
+  }
+  if (text.length <= PREVIEW_LENGTH) return text;
+  const cut = text.slice(0, PREVIEW_LENGTH);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 60 ? cut.lastIndexOf(" ") : cut.length)}…`;
 }
 
 function readOutline(editor: Editor): OutlineItem[] {
@@ -49,6 +68,7 @@ function readOutline(editor: Editor): OutlineItem[] {
         text: child.node.textContent.trim(),
         collapsible: sectionEnd(children, index) > index + 1,
         collapsed: collapsed.has(child.pos),
+        preview: sectionPreview(children, index),
       },
     ];
   });
@@ -264,7 +284,9 @@ export function NoteOutline({
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const rows = useMemo(() => outlineRows(listed), [listed]);
   const { shown, shownAs } = useMemo(() => visibleRows(rows, folded), [rows, folded]);
-  const anyChildren = rows.some((row) => row.hasChildren);
+  // Headings with nothing under them in the list open a preview of their text instead — closed to begin with.
+  const [peeked, setPeeked] = useState<Set<string>>(() => new Set());
+  const anyToggle = rows.some((row) => row.hasChildren || row.item.preview);
   // Reading inside a folded part: the heading it is folded under stays marked.
   const activeShown = active === null ? null : (shownAs.get(active) ?? active);
 
@@ -311,6 +333,14 @@ export function NoteOutline({
       return next;
     });
   }
+  function togglePreview(key: string) {
+    setPeeked((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
   const anyOpen = items.some((item) => item.collapsible && !item.collapsed);
   const showCollapse = canCollapse && editor.isEditable && items.some((item) => item.collapsible);
 
@@ -341,7 +371,9 @@ export function NoteOutline({
       ) : (
         <AnimatePresence initial={false}>
           {shown.map(({ item, key, hasChildren }) => {
-            const isFolded = folded.has(key);
+            const hasPreview = !hasChildren && !!item.preview;
+            const isOpen = hasChildren ? !folded.has(key) : peeked.has(key);
+            const what = hasChildren ? "subtítulos" : "um trecho";
             return (
               <motion.div
                 key={key}
@@ -353,18 +385,18 @@ export function NoteOutline({
                 className="flex items-start overflow-hidden"
                 style={{ paddingLeft: `${(item.level - topLevel) * 12}px` }}
               >
-                {hasChildren ? (
+                {hasChildren || hasPreview ? (
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => toggleFold(key)}
-                    aria-label={isFolded ? `Mostrar subtítulos de ${item.text}` : `Ocultar subtítulos de ${item.text}`}
-                    aria-expanded={!isFolded}
+                    onClick={() => (hasChildren ? toggleFold(key) : togglePreview(key))}
+                    aria-label={`${isOpen ? "Ocultar" : "Mostrar"} ${what} de ${item.text}`}
+                    aria-expanded={isOpen}
                     className="mt-0.5 size-6 shrink-0 rounded-full text-muted-foreground"
                   >
                     <motion.span
                       initial={false}
-                      animate={{ rotate: isFolded ? 0 : 90, scale: isFolded ? 0.92 : 1 }}
+                      animate={{ rotate: isOpen ? 90 : 0, scale: isOpen ? 1 : 0.92 }}
                       transition={{ type: "spring", stiffness: 500, damping: 22 }}
                       className="flex"
                     >
@@ -372,21 +404,38 @@ export function NoteOutline({
                     </motion.span>
                   </Button>
                 ) : (
-                  anyChildren && <span aria-hidden className="size-6 shrink-0" />
+                  anyToggle && <span aria-hidden className="size-6 shrink-0" />
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => select(item.pos)}
-                  aria-current={item.pos === activeShown ? "location" : undefined}
-                  title={item.text}
-                  className={cn(
-                    "h-auto min-w-0 flex-1 justify-start whitespace-normal rounded-xl px-2 py-1.5 text-left text-[12.5px] leading-snug",
-                    item.pos === activeShown ? "bg-primary/15 text-accent" : "text-muted-foreground"
-                  )}
-                >
-                  <span className="line-clamp-2">{item.text}</span>
-                </Button>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => select(item.pos)}
+                    aria-current={item.pos === activeShown ? "location" : undefined}
+                    title={item.text}
+                    className={cn(
+                      "h-auto w-full min-w-0 justify-start whitespace-normal rounded-xl px-2 py-1.5 text-left text-[12.5px] leading-snug",
+                      item.pos === activeShown ? "bg-primary/15 text-accent" : "text-muted-foreground"
+                    )}
+                  >
+                    <span className="line-clamp-2">{item.text}</span>
+                  </Button>
+                  <AnimatePresence initial={false}>
+                    {hasPreview && isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.22, ease: "easeOut" }}
+                        className="overflow-hidden"
+                      >
+                        <p className="line-clamp-3 px-2 pb-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                          {item.preview}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </motion.div>
             );
           })}
