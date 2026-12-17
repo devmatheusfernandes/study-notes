@@ -34,6 +34,8 @@ import { GLOBAL_IMPORT_VERSIONS, RESEARCH_GUIDE_IMPORT_VERSION, type JwPublicati
  * request body past 4.5 MB whatever `bodySizeLimit` says.
  */
 const MAX_BATCH_BYTES = 1.5 * 1024 * 1024;
+/** The guide's excerpts carry two search indexes that are built as each row is written. */
+const GUIDE_EXTRACT_BATCH_BYTES = 400 * 1024;
 
 export interface JwImportProgress {
   label: string;
@@ -84,6 +86,21 @@ async function download(symbol: string, source: string, onFraction: (fraction: n
   }
   if (received !== total) throw new Error("O download veio incompleto. Tente de novo.");
   return new Blob(slices);
+}
+
+/**
+ * Writes one batch, halving it when the database refuses: what usually fails is a
+ * statement running past its 8 s limit, and a refused statement wrote nothing.
+ * A single row that still fails is a real error, and its message is the one shown.
+ */
+async function send<T>(rows: T[], write: (rows: T[]) => Promise<{ ok: boolean; error?: string }>): Promise<void> {
+  const result = await write(rows);
+  if (result.ok) return;
+  if (rows.length === 1) throw new Error(result.error ?? "A importação parou no meio.");
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  const half = Math.ceil(rows.length / 2);
+  await send(rows.slice(0, half), write);
+  await send(rows.slice(half), write);
 }
 
 /** The previous version is wiped a few seconds at a time; asks until that is done. */
@@ -149,10 +166,7 @@ async function importArticles(
   let sent = 0;
   for (const batch of batchBySize(chapters, (c) => c.contentHtml.length, MAX_BATCH_BYTES)) {
     onProgress(`Gravando ${countLabel} (${sent}/${chapters.length})`);
-    const result = await appendGlobalPublicationChapters(symbol, publicationId, batch);
-    if (!result.ok) {
-      throw new Error(result.error ?? "A importação parou no meio.");
-    }
+    await send(batch, (rows) => appendGlobalPublicationChapters(symbol, publicationId, rows));
     sent += batch.length;
   }
 
@@ -166,10 +180,7 @@ async function importArticles(
   const flush = async () => {
     if (batch.length === 0) return;
     onProgress(`Gravando trechos citados (${extractsSent}/${extractIds.length})`);
-    const result = await appendGlobalPublicationExtracts(publicationId, batch);
-    if (!result.ok) {
-      throw new Error(result.error ?? "A importação parou no meio.");
-    }
+    await send(batch, (rows) => appendGlobalPublicationExtracts(publicationId, rows));
     extractsSent += batch.length;
     batch = [];
     batchBytes = 0;
@@ -200,10 +211,7 @@ async function importArticles(
     let footnotesSent = 0;
     for (const footnoteBatch of batchBySize(footnotes, (f) => f.contentHtml.length, MAX_BATCH_BYTES)) {
       onProgress(`Gravando notas de rodapé (${footnotesSent}/${footnotes.length})`);
-      const result = await appendGlobalPublicationFootnotes(publicationId, footnoteBatch);
-      if (!result.ok) {
-        throw new Error(result.error ?? "A importação parou no meio.");
-      }
+      await send(footnoteBatch, (rows) => appendGlobalPublicationFootnotes(publicationId, rows));
       footnotesSent += footnoteBatch.length;
     }
   }
@@ -273,21 +281,15 @@ async function importVerses(parsed: ParsedJwpub, sourceHash: string, onProgress:
   let sent = 0;
   for (const batch of batchBySize(entries, (e) => e.contentHtml.length, MAX_BATCH_BYTES)) {
     onProgress(`Gravando citações (${sent}/${entries.length})`);
-    const result = await appendResearchGuideEntries(batch);
-    if (!result.ok) {
-      throw new Error(result.error ?? "A importação parou no meio.");
-    }
+    await send(batch, appendResearchGuideEntries);
     sent += batch.length;
   }
 
   const extracts = [...extractsById.values()];
   let extractsSent = 0;
-  for (const batch of batchBySize(extracts, (e) => e.contentHtml.length, MAX_BATCH_BYTES)) {
+  for (const batch of batchBySize(extracts, (e) => e.contentHtml.length, GUIDE_EXTRACT_BATCH_BYTES)) {
     onProgress(`Gravando trechos embutidos (${extractsSent}/${extracts.length})`);
-    const result = await appendResearchGuideExtracts(batch);
-    if (!result.ok) {
-      throw new Error(result.error ?? "A importação parou no meio.");
-    }
+    await send(batch, appendResearchGuideExtracts);
     extractsSent += batch.length;
   }
 

@@ -152,7 +152,7 @@ export async function appendGlobalPublicationChapters(
         content_text: stripHtmlToText(c.contentHtml),
       }))
     );
-    if (error) return { ok: false, error: "Não foi possível gravar este lote." };
+    if (error) return { ok: false, error: `Não foi possível gravar este lote (${error.code}: ${error.message.slice(0, 160)})` };
 
     const { data: current } = await admin
       .from("global_publications_meta")
@@ -192,7 +192,7 @@ export async function appendGlobalPublicationFootnotes(
       })),
       { onConflict: "publication_id,footnote_id" }
     );
-    if (error) return { ok: false, error: "Não foi possível gravar as notas de rodapé." };
+    if (error) return { ok: false, error: `Não foi possível gravar as notas de rodapé (${error.code}: ${error.message.slice(0, 160)})` };
     return { ok: true };
   } catch (error) {
     console.error("Erro ao gravar notas de rodapé de publicação global:", error);
@@ -225,7 +225,7 @@ export async function appendGlobalPublicationExtracts(
       })),
       { onConflict: "publication_id,extract_id" }
     );
-    if (error) return { ok: false, error: "Não foi possível gravar os trechos citados." };
+    if (error) return { ok: false, error: `Não foi possível gravar os trechos citados (${error.code}: ${error.message.slice(0, 160)})` };
     return { ok: true };
   } catch (error) {
     console.error("Erro ao gravar trechos de publicação global:", error);

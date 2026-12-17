@@ -86,7 +86,7 @@ export async function appendResearchGuideEntries(
         content_html: e.contentHtml,
       }))
     );
-    if (error) return { ok: false, error: "Não foi possível gravar este lote." };
+    if (error) return { ok: false, error: `Não foi possível gravar este lote (${error.code}: ${error.message.slice(0, 160)})` };
 
     // Best-effort counter bump — a race between concurrent batches (there
     // shouldn't be any, since the card awaits each call before firing the
@@ -153,7 +153,7 @@ export async function appendResearchGuideExtracts(
       })),
       { onConflict: "extract_id" }
     );
-    if (error) return { ok: false, error: "Não foi possível gravar os trechos deste lote." };
+    if (error) return { ok: false, error: `Não foi possível gravar os trechos deste lote (${error.code}: ${error.message.slice(0, 160)})` };
     return { ok: true };
   } catch (error) {
     console.error("Erro ao gravar trechos do Guia de Pesquisa:", error);
