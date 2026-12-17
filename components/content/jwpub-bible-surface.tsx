@@ -582,7 +582,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               </Button>
             )}
             <JwlibraryHighlightDetail
-              key={shown.note?.id ?? shown.id}
+              // The mark's id, not the note's: that one appears on the first autosave and would remount the card mid-typing.
+              key={shown.id}
               note={shownNote}
               highlightId={shown.colorIndex !== null ? shown.id : null}
               colorIndex={shown.colorIndex}
@@ -643,7 +644,8 @@ export function JwpubBibleSurface({ open, verses, isLoading, error, onClose, rai
               selectedVerse={tabSelectedVerse}
               verseRange={scopeRange}
               // From one verse of a passage back to the passage; from the passage out to the whole chapter.
-              hideScopeRow
+              // Shown only once a passage is narrowed to one of its verses, for the way back.
+              hideScopeRow={tabSelectedVerse === null || soleVerse(displayVerses) !== null}
               onClearVerse={() => {
                 if (tabSelectedVerse === null) setScopeRange(null);
                 setTabSelectedVerse(null);

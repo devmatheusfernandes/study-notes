@@ -89,15 +89,16 @@ export function JwlibraryHighlightDetail({
     };
   }, [noteId]);
 
-  // Leaving the card ends editing and keeps a half-typed tag. Blur alone isn't enough: a click on an
-  // inert area of the panel (or the page) can leave the tag field "focused" as far as React knows, so
-  // the card stayed in editing mode until the field was emptied by hand.
+  // Leaving the card ends editing and drops whatever is in the tag field: it is as often a search as a
+  // name, so a tag is only created on purpose (Enter or "Criar"). Blur alone isn't enough to notice:
+  // a click on an inert area of the panel (or the page) can leave the tag field "focused" as far as
+  // React knows, so the card stayed in editing mode until the field was emptied by hand.
   const leaveRef = useRef<() => void>(() => {});
   useEffect(() => {
     leaveRef.current = () => {
       setFocused(false);
-      if (adding && query.trim()) void submitTag();
       setAdding(false);
+      setQuery("");
     };
   });
   useEffect(() => {
@@ -191,7 +192,6 @@ export function JwlibraryHighlightDetail({
         onFocusCapture={() => setFocused(true)}
         onBlur={(e) => {
           if (cardRef.current?.contains(e.relatedTarget as Node | null)) return;
-          // Clicking away with a half-typed tag keeps it, like the note text.
           leaveRef.current();
         }}
         // Touches the panel's edges and header: cancels the padding the host's body gives its content.
@@ -312,18 +312,32 @@ export function JwlibraryHighlightDetail({
                   aria-label="Nome da etiqueta"
                   className="h-7 w-full border-b border-foreground/25 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground/70"
                 />
-                {suggestions.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                {(suggestions.length > 0 || (typed && !exact)) && (
+                  // Keeps the focus in the field: a button that takes (or, on Safari, drops) it would end the editing.
+                  <div className="flex flex-wrap gap-1.5" onMouseDown={(e) => e.preventDefault()}>
                     {suggestions.slice(0, 12).map((tag) => (
                       <button
                         key={tag.id}
                         type="button"
-                        onClick={() => void addTag(tag)}
+                        onClick={() => {
+                          setQuery("");
+                          void addTag(tag);
+                        }}
                         className="flex h-6 items-center border border-dashed border-foreground/25 px-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
                       >
                         {tag.name || "Sem nome"}
                       </button>
                     ))}
+                    {typed && !exact && (
+                      <button
+                        type="button"
+                        onClick={() => void submitTag()}
+                        className="flex h-6 items-center gap-1 border border-dashed border-accent/50 px-2 text-[11.5px] text-accent"
+                      >
+                        <Plus className="size-3" />
+                        Criar &quot;{query.trim()}&quot;
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

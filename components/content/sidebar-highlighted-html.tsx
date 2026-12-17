@@ -371,7 +371,7 @@ export function SidebarHighlightedHtml({
 
           {view.kind === "verseMark" && verseMark && (
             <JwlibraryHighlightDetail
-              key={verseMark.note?.id ?? verseMark.id}
+              key={verseMark.id}
               note={verseNote}
               highlightId={verseMark.colorIndex !== null ? verseMark.id : null}
               colorIndex={verseMark.colorIndex}

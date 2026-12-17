@@ -860,10 +860,11 @@ export function BibleStudyTabs({
                 </EmptyHint>
               );
             }
-            // A whole chapter reads verse by verse, each with its references AND its Guia articles together
+            // A chapter or a passage reads verse by verse, each with its references AND its Guia articles together
             // (the way JW Library lays it out) — not every reference first and every article after. A single
             // verse keeps the two sections.
-            const verseOrder = whole
+            const byVerse = selectedVerse === null;
+            const verseOrder = byVerse
               ? [...new Set<number | null>([...refGroups.map((g) => g.verse), ...guideCitations.map((c) => c.verse)])].sort(
                   (x, y) => (x ?? -1) - (y ?? -1)
                 )
@@ -893,7 +894,7 @@ export function BibleStudyTabs({
               </p>
             );
 
-            if (whole) {
+            if (byVerse) {
               return (
                 <>
                   <div className="flex items-center justify-between gap-2">

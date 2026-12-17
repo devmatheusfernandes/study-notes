@@ -507,7 +507,8 @@ function BibleReaderContent({
   }
   const refreshHighlights = useCallback(() => {
     void getBibleChapterHighlights(bookOrder, chapter, bibleId).then((result) => {
-      setHighlights(result.highlights ?? []);
+      if (!result.highlights) return;
+      setHighlights(result.highlights);
       setOtherLanguageVerses(new Set(result.otherLanguageVerses ?? []));
     });
   }, [bookOrder, chapter, bibleId]);
@@ -811,7 +812,8 @@ function BibleReaderContent({
         onBack: () => setOpenHighlight(null),
         content: (
           <JwlibraryHighlightDetail
-            key={shown.note?.id ?? shown.id}
+            // The mark's id, not the note's: that one appears on the first autosave and would remount the card mid-typing.
+            key={shown.id}
             note={shownNote}
             highlightId={shown.colorIndex !== null ? shown.id : null}
             colorIndex={shown.colorIndex}
