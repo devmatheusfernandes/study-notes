@@ -1077,8 +1077,8 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
             </div>
           )}
 
-          {/* Just under the header, so it stays at the top of the screen when the header tucks itself away. */}
-          <ScrollProgress className="absolute inset-x-0 top-full" />
+          {/* Above the header; when that tucks itself away the line drops to its lower edge, which is then the top of the screen. */}
+          <ScrollProgress className={cn("absolute inset-x-0", barsHidden ? "top-full" : "top-0")} />
         </div>
 
         {/* The ink layer spans this whole column, not just the text's reading

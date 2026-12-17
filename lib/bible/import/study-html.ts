@@ -9,8 +9,9 @@ import type { BibleHtmlPreparer } from "./parse-bible-db";
  * indistinguishable from the seeded one. Done at import, never at read: the
  * database only holds trusted markup and the readers are plain renderers.
  *
- * Illustrations (`<img>`) are dropped: a translation's appendices would need
- * their own media upload, and a figure's caption reads fine without it.
+ * Illustrations (`<img>`) are dropped, since they would need their own media
+ * upload and a figure's caption reads fine without it — except in the
+ * appendices of a Bible whose images are already stored (`appendixMediaBase`).
  */
 
 export function rewriteBibleStudyLinks(html: string, appendixMepsIds: Set<number> = new Set()) {
@@ -74,22 +75,33 @@ export function rewriteBibleStudyLinks(html: string, appendixMepsIds: Set<number
 }
 
 
-export function sanitizeStudyHtml(html: string): string {
-  return DOMPurify.sanitize(html, {
+export function sanitizeStudyHtml(html: string, mediaBase: string | null = null): string {
+  const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ALLOWED_ATTR: [
       "class", "id", "colspan", "rowspan",
       "data-pid", "data-fnid", "data-bid", "data-xtid",
       "data-bible-ref", "data-bible-ref-end", "data-bible-ref-raw",
       "data-jwpub-pubref", "data-jwpub-pubref-pid", "data-bible-appendix-ref",
+      ...(mediaBase ? ["src", "alt", "width", "height"] : []),
     ],
-    FORBID_TAGS: ["script", "style", "iframe", "form", "input", "object", "embed", "img"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "srcset", "href", "style", "src"],
+    FORBID_TAGS: ["script", "style", "iframe", "form", "input", "object", "embed", ...(mediaBase ? [] : ["img"])],
+    FORBID_ATTR: ["onerror", "onload", "onclick", "srcset", "href", "style", ...(mediaBase ? [] : ["src"])],
   });
+  if (!mediaBase) return clean;
+  // An image survives only if it points at our own shared media folder.
+  return clean.replace(/<img[^>]*>/gi, (tag) => (/\ssrc="([^"]*)"/i.exec(tag)?.[1].startsWith(mediaBase) ? tag : ""));
 }
 
-export function prepareStudyHtml(html: string, appendixMepsIds: Set<number> = new Set()): string {
-  return sanitizeStudyHtml(rewriteBibleStudyLinks(html ?? "", appendixMepsIds));
+export function prepareStudyHtml(html: string, appendixMepsIds: Set<number> = new Set(), mediaBase: string | null = null): string {
+  let rewritten = rewriteBibleStudyLinks(html ?? "", appendixMepsIds);
+  if (mediaBase) {
+    rewritten = rewritten.replace(
+      /jwpub-media:\/\/([^\s"'<>)]+)/g,
+      (_match, name: string) => mediaBase + encodeURIComponent(decodeURIComponent(name).split("/").pop()!)
+    );
+  }
+  return sanitizeStudyHtml(rewritten, mediaBase);
 }
 
 /**
@@ -108,7 +120,10 @@ export function extractOutlineTitle(html: string): string {
   return (paragraph.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-export const bibleHtmlPreparer: BibleHtmlPreparer = {
-  prepare: prepareStudyHtml,
-  outlineTitle: extractOutlineTitle,
-};
+export function bibleHtmlPreparer(appendixMediaBase: string | null = null): BibleHtmlPreparer {
+  return {
+    prepare: (html, appendixMepsIds) => prepareStudyHtml(html, appendixMepsIds),
+    prepareAppendix: (html, appendixMepsIds) => prepareStudyHtml(html, appendixMepsIds, appendixMediaBase),
+    outlineTitle: extractOutlineTitle,
+  };
+}

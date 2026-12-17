@@ -70,10 +70,14 @@ export async function listBibleCatalog(languageCode: string): Promise<{ entries?
     const id = translationIdFor(symbol, language.code);
     const row = installed.get(id);
     const ready = row?.status === "ready";
+    // The Study Bible that shipped with the app was written by the seed scripts and records no source
+    // file: offer to replace it with jw.org's, which has the references the seed data lacks.
+    const seeded = ready && !row.source_checksum && !row.source_modified;
     const changed =
-      ready &&
+      seeded ||
+      (ready &&
       ((source.checksum && row.source_checksum && source.checksum !== row.source_checksum) ||
-        (source.modified && row.source_modified && new Date(source.modified).getTime() !== new Date(row.source_modified).getTime()));
+        (source.modified && row.source_modified && new Date(source.modified).getTime() !== new Date(row.source_modified).getTime())));
     entries.push({
       id,
       symbol,

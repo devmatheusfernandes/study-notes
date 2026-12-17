@@ -30,6 +30,8 @@ export interface BibleDbSource {
 }
 
 export interface BibleHtmlPreparer {
+  /** Same as `prepare`, for an appendix — the one place that may keep illustrations. */
+  prepareAppendix(html: string, appendixMepsIds: Set<number>): string;
   /** Rewrites `jwpub://` links and sanitises — see lib/bible/import/study-html.ts. */
   prepare(html: string, appendixMepsIds: Set<number>): string;
   /** Plain title of an outline row (its deepest list item). */
@@ -507,7 +509,7 @@ export async function parseBibleDb(
       section: isHeader ? "header" : "article",
       letter,
       title,
-      contentHtml: preparer.prepare(await source.decode(blob), appendixMepsIds),
+      contentHtml: preparer.prepareAppendix(await source.decode(blob), appendixMepsIds),
     });
   }
 

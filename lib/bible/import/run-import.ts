@@ -86,8 +86,15 @@ export async function importBibleFromJw(
     onProgress({ label: "Baixando do jw.org", fraction: 0 });
     const file = await download(symbol, languageCode, (f) => onProgress({ label: "Baixando do jw.org", fraction: f * DOWNLOAD_SHARE }));
 
-    const parsed = await parseBibleJwpub(file, (label, f) =>
-      onProgress({ label, fraction: DOWNLOAD_SHARE + f * PARSE_SHARE })
+    // The Portuguese Study Bible's illustrations are already stored (scripts/upload-nwtsty-media.mjs).
+    const mediaBase =
+      translationId === "nwtsty-T"
+        ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/jwpub-media/global/nwtsty/`
+        : null;
+    const parsed = await parseBibleJwpub(
+      file,
+      (label, f) => onProgress({ label, fraction: DOWNLOAD_SHARE + f * PARSE_SHARE }),
+      mediaBase
     );
     if (parsed.symbol.toLowerCase() !== symbol.toLowerCase()) throw new Error("O arquivo baixado não é a Bíblia esperada.");
 

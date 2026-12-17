@@ -28,7 +28,11 @@ function looksLikeSqlite(bytes: Uint8Array): boolean {
  * Study Bible is ~125 MB zipped, ~150 MB unpacked), which is why this is
  * offered on a computer only.
  */
-export async function parseBibleJwpub(file: Blob, onProgress?: ParseProgress): Promise<ParsedBibleJwpub> {
+export async function parseBibleJwpub(
+  file: Blob,
+  onProgress?: ParseProgress,
+  appendixMediaBase: string | null = null
+): Promise<ParsedBibleJwpub> {
   const report = onProgress ?? (() => {});
   const [{ default: JSZip }, initSqlJs, { inflate }] = await Promise.all([
     import("jszip"),
@@ -83,7 +87,7 @@ export async function parseBibleJwpub(file: Blob, onProgress?: ParseProgress): P
         rows: (sql) => db.exec(sql)[0]?.values ?? [],
         decode: (blob) => decodeJwpubContent(blob, keys, inflate),
       },
-      bibleHtmlPreparer,
+      bibleHtmlPreparer(appendixMediaBase),
       report
     );
     return { symbol: String(symbol), mepsLanguage: Number(meps), year: Number(year), title: String(title ?? ""), bible };
