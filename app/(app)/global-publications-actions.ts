@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { drainRows, DRAIN_BUDGET_MS } from "@/lib/supabase/drain-rows";
 import { ALLOWED_IMAGE_EXTENSIONS, JWPUB_MEDIA_BUCKET, JWPUB_MEDIA_BATCH_SIZE, MAX_IMAGE_SIZE } from "@/lib/storage-config";
 
 /**
@@ -65,7 +66,7 @@ export async function beginGlobalPublicationImport(
   mepsLanguageIndex: number | null,
   sourceHash: string,
   importVersion: number
-): Promise<{ ok: boolean; publicationId?: string; error?: string }> {
+): Promise<{ ok: boolean; publicationId?: string; cleaning?: boolean; error?: string }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -75,11 +76,28 @@ export async function beginGlobalPublicationImport(
   try {
     const admin = createAdminClient();
 
+    // First, so an interrupted wipe never reads as a finished import.
+    const { error: resetError } = await admin
+      .from("global_publications_meta")
+      .update({ imported_at: null, chapter_count: 0 })
+      .eq("symbol", symbol);
+    if (resetError) return { ok: false, error: "Não foi possível reiniciar o progresso." };
+
     // Full wipe, same reasoning as beginResearchGuideImport: a newer edition
-    // can drop entries the old one had, so an upsert-in-place would leave
-    // those stale rows behind forever. Chapters/footnotes cascade away with
-    // the publication row.
-    await admin.from("global_publications").delete().eq("symbol", symbol);
+    // can drop entries the old one had. The children go first, in slices —
+    // cascading them from one delete runs past the statement timeout.
+    const { data: previous } = await admin.from("global_publications").select("id").eq("symbol", symbol).maybeSingle();
+    if (previous) {
+      const filter: [string, string] = ["publication_id", previous.id as string];
+      const deadline = Date.now() + DRAIN_BUDGET_MS;
+      const clean =
+        (await drainRows(admin, { table: "global_publication_chapters", key: "id", slice: 200, filter }, deadline)) &&
+        (await drainRows(admin, { table: "global_publication_extracts", key: "extract_id", slice: 500, filter }, deadline)) &&
+        (await drainRows(admin, { table: "global_publication_footnotes", key: "id", slice: 1000, filter }, deadline));
+      if (!clean) return { ok: true, cleaning: true };
+      const { error: removeError } = await admin.from("global_publications").delete().eq("id", previous.id);
+      if (removeError) return { ok: false, error: "Não foi possível limpar a versão anterior." };
+    }
 
     const { data: pub, error: pubError } = await admin
       .from("global_publications")

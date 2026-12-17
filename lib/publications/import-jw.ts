@@ -86,6 +86,17 @@ async function download(symbol: string, source: string, onFraction: (fraction: n
   return new Blob(slices);
 }
 
+/** The previous version is wiped a few seconds at a time; asks until that is done. */
+async function afterWipe<T extends { cleaning?: boolean }>(onProgress: (label: string) => void, begin: () => Promise<T>) {
+  let result = await begin();
+  for (let attempt = 0; result.cleaning && attempt < 300; attempt++) {
+    onProgress("Removendo a versão anterior");
+    result = await begin();
+  }
+  if (result.cleaning) throw new Error("Não foi possível remover a versão anterior. Tente de novo.");
+  return result;
+}
+
 /** The articles read on the Bible page (global_publications). */
 async function importArticles(
   symbol: JwPublicationSymbol,
@@ -97,12 +108,8 @@ async function importArticles(
   const countLabel = "artigos";
   const kept = parsed.chapters.filter(INCLUDE[symbol]);
 
-  const begin = await beginGlobalPublicationImport(
-    symbol,
-    parsed.title || parsed.symbol,
-    parsed.mepsLanguageIndex,
-    sourceHash,
-    importVersion
+  const begin = await afterWipe(onProgress, () =>
+    beginGlobalPublicationImport(symbol, parsed.title || parsed.symbol, parsed.mepsLanguageIndex, sourceHash, importVersion)
   );
   if (!begin.ok || !begin.publicationId) {
     throw new Error(begin.error ?? "Não foi possível iniciar a importação.");
@@ -256,7 +263,9 @@ async function importVerses(parsed: ParsedJwpub, sourceHash: string, onProgress:
   // Checked before the wipe: a future change of markup must not empty the tab.
   if (entries.length === 0) throw new Error("Não encontrei os versículos no arquivo do Guia de Pesquisa.");
 
-  const begin = await beginResearchGuideImport(parsed.title || parsed.symbol, sourceHash, RESEARCH_GUIDE_IMPORT_VERSION);
+  const begin = await afterWipe(onProgress, () =>
+    beginResearchGuideImport(parsed.title || parsed.symbol, sourceHash, RESEARCH_GUIDE_IMPORT_VERSION)
+  );
   if (!begin.ok) {
     throw new Error(begin.error ?? "Não foi possível iniciar a importação.");
   }

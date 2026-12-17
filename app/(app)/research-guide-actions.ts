@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { drainRows, DRAIN_BUDGET_MS } from "@/lib/supabase/drain-rows";
 import { getSessionUserId } from "@/lib/supabase/auth";
 import { unstable_cache } from "next/cache";
 import { BIBLE_REFERENCE_CACHE_OPTIONS, invalidateBibleReferenceCache } from "@/lib/bible/reference-cache";
@@ -15,9 +16,8 @@ export interface ResearchGuideEntryInput {
 }
 
 /**
- * Step 1 of a (re)import — wipes the previous edition's rows and resets the
- * progress counter. Called once before the first batch, by
- * lib/publications/import-jw.ts after parsing the `.jwpub` in the browser.
+ * Step 1 of a (re)import — resets the progress and wipes the previous edition's
+ * rows, a few seconds' worth per call: `cleaning` means call again.
  *
  * Deliberately a full wipe rather than an upsert-in-place: a newer edition of
  * the guide can drop citations an older one had (an article got pulled), and
@@ -27,7 +27,7 @@ export async function beginResearchGuideImport(
   publicationTitle: string,
   sourceHash: string,
   importVersion: number
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; cleaning?: boolean; error?: string }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -36,15 +36,7 @@ export async function beginResearchGuideImport(
 
   try {
     const admin = createAdminClient();
-    const { error: deleteError } = await admin.from("bible_research_guide").delete().gte("id", 0);
-    if (deleteError) return { ok: false, error: "Não foi possível limpar a edição anterior." };
-
-    const { error: deleteExtractsError } = await admin
-      .from("bible_research_guide_extracts")
-      .delete()
-      .gte("extract_id", 0);
-    if (deleteExtractsError) return { ok: false, error: "Não foi possível limpar os trechos da edição anterior." };
-
+    // First, so an interrupted wipe never reads as a finished import.
     const { error: metaError } = await admin
       .from("bible_research_guide_meta")
       .update({
@@ -57,10 +49,15 @@ export async function beginResearchGuideImport(
       .eq("id", true);
     if (metaError) return { ok: false, error: "Não foi possível reiniciar o progresso." };
 
-    return { ok: true };
+    const deadline = Date.now() + DRAIN_BUDGET_MS;
+    const clean =
+      (await drainRows(admin, { table: "bible_research_guide", key: "id", slice: 1000 }, deadline)) &&
+      (await drainRows(admin, { table: "bible_research_guide_extracts", key: "extract_id", slice: 500 }, deadline));
+
+    return { ok: true, cleaning: !clean };
   } catch (error) {
     console.error("Erro ao iniciar importação do Guia de Pesquisa:", error);
-    return { ok: false, error: "Não foi possível iniciar a importação." };
+    return { ok: false, error: "Não foi possível limpar a edição anterior." };
   }
 }
 
