@@ -29,6 +29,11 @@ function cleanName(name: string): string {
  */
 export async function fetchBibleSourceFile(symbol: ImportableSymbol, languageCode: string): Promise<BibleSourceFile | null> {
   if (!bibleLanguage(languageCode)) return null;
+  return fetchJwSourceFile(symbol, languageCode);
+}
+
+/** The same lookup for any publication symbol. Callers restrict the symbols they accept. */
+export async function fetchJwSourceFile(symbol: string, languageCode: string): Promise<BibleSourceFile | null> {
   try {
     const params = new URLSearchParams({
       output: "json",

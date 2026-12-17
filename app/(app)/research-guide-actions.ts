@@ -14,73 +14,10 @@ export interface ResearchGuideEntryInput {
   contentHtml: string;
 }
 
-export interface ResearchGuideStats {
-  publicationTitle: string | null;
-  entryCount: number;
-  importedAt: string | null;
-  sourceHash: string | null;
-}
-
-export async function getResearchGuideStats(): Promise<ResearchGuideStats> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { publicationTitle: null, entryCount: 0, importedAt: null, sourceHash: null };
-
-  const { data } = await supabase
-    .from("bible_research_guide_meta")
-    .select("publication_title, entry_count, imported_at, source_hash")
-    .single();
-
-  return {
-    publicationTitle: data?.publication_title ?? null,
-    entryCount: data?.entry_count ?? 0,
-    importedAt: data?.imported_at ?? null,
-    sourceHash: data?.source_hash ?? null,
-  };
-}
-
-/**
- * Whether an upload actually needs to run the full parse+import — checked
- * against a SHA-256 of the raw file the Settings card hashes *before*
- * spending time decrypting/parsing a 70MB archive, since this table is
- * shared (see CLAUDE.md: no `user_id`, read-only RLS, service-role writes
- * only) and more than one person may end up uploading the very edition
- * that's already imported. Only compares against a *completed* prior import
- * (`imported_at` set) — a hash saved by an import that failed partway
- * through must not block a retry of that same file.
- *
- * Also requires `import_version` to match `RESEARCH_GUIDE_IMPORT_VERSION` —
- * a code change to the parsing/rewriting logic (like the one that added
- * embedded excerpts) doesn't change the source file's hash at all, so
- * without this a reupload of the identical file would be wrongly skipped
- * forever, with no way to pick up the fix short of clearing the row by hand.
- */
-export async function checkResearchGuideNeedsImport(
-  sourceHash: string,
-  importVersion: number
-): Promise<{ needsImport: boolean; error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { needsImport: true, error: "Sessão expirada." };
-
-  const { data } = await supabase
-    .from("bible_research_guide_meta")
-    .select("source_hash, imported_at, import_version")
-    .single();
-
-  const alreadyImported =
-    data?.imported_at !== null && data?.source_hash === sourceHash && data?.import_version === importVersion;
-  return { needsImport: !alreadyImported };
-}
-
 /**
  * Step 1 of a (re)import — wipes the previous edition's rows and resets the
- * progress counter. Called once before the first batch, from the Settings
- * card that just parsed a freshly-uploaded `.jwpub` in the browser.
+ * progress counter. Called once before the first batch, by
+ * lib/publications/import-jw.ts after parsing the `.jwpub` in the browser.
  *
  * Deliberately a full wipe rather than an upsert-in-place: a newer edition of
  * the guide can drop citations an older one had (an article got pulled), and
@@ -128,8 +65,8 @@ export async function beginResearchGuideImport(
 }
 
 /**
- * Step 2, called once per batch the Settings card slices the ~14.800 parsed
- * entries into (a few hundred per call — see the card for the exact size)
+ * Step 2, called once per batch lib/publications/import-jw.ts slices the ~14.800 parsed
+ * entries into (a few hundred per call — see there for the exact size)
  * so no single request carries the whole guide's HTML at once.
  */
 export async function appendResearchGuideEntries(

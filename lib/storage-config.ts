@@ -145,7 +145,7 @@ export const JWPUB_MEDIA_BATCH_SIZE = 20;
  * plates routinely run past 500KB each, so 20 of them can sum well past
  * 4.5MB) — next.config.ts's own `bodySizeLimit` can't override that
  * platform limit, same reasoning as MAX_BATCH_BYTES in
- * research-guide-upload-card.tsx for text batches. 3MB leaves headroom
+ * lib/publications/import-jw.ts for text batches. 3MB leaves headroom
  * under it for multipart framing overhead.
  */
 export const JWPUB_MEDIA_BATCH_MAX_BYTES = 3 * 1024 * 1024;

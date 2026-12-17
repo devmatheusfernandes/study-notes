@@ -64,8 +64,10 @@ function* batches<T>(rows: T[]): Generator<T[]> {
 
 /**
  * Downloads a Bible from jw.org, parses it here and hands the rows to the
- * server in batches. Throws an Error with a message fit for the user; whatever
- * was staged is discarded first.
+ * server in batches. Throws an Error with a message fit for the user. A failure
+ * before the swap discards what was staged; once the swap has started the staged
+ * rows are kept — the previous copy is being deleted, so they are the only whole
+ * one — and importing again finishes the job.
  */
 export async function importBibleFromJw(
   symbol: string,
@@ -81,6 +83,7 @@ export async function importBibleFromJw(
   if (begun.cleaning) throw new Error("Não foi possível limpar a importação anterior. Tente de novo.");
   if (begun.error || !begun.stagingId || !begun.translationId) throw new Error(begun.error ?? "Não foi possível iniciar a importação.");
   const { stagingId, translationId } = begun;
+  let swapping = false;
 
   try {
     onProgress({ label: "Baixando do jw.org", fraction: 0 });
@@ -135,14 +138,22 @@ export async function importBibleFromJw(
       },
     };
     // The swap is done in slices — the database refuses a statement that runs past a few seconds.
+    swapping = true;
     for (const phase of ["discard", "move"] as const) {
-      onProgress({ label: phase === "discard" ? "Conferindo" : "Concluindo", fraction: 0.98 });
+      const label = phase === "discard" ? "Conferindo" : "Concluindo";
+      let failures = 0;
       for (let step = 0; ; step++) {
-        const result = await swapBibleImportStep(finishInput, phase);
-        if (!result.ok) throw new Error(result.error ?? "Não foi possível concluir a importação.");
+        onProgress({ label, fraction: 0.98 });
+        // A slice can fail on its own (statement timeout, dropped request) and is safe to repeat.
+        const result = await swapBibleImportStep(finishInput, phase).catch(() => ({ ok: false as const, done: false, error: undefined }));
+        if (!result.ok) {
+          if (++failures > 4) throw new Error(result.error ?? "Não foi possível concluir a importação.");
+          await new Promise((resolve) => setTimeout(resolve, 2_000 * failures));
+          continue;
+        }
+        failures = 0;
         if (result.done) break;
         if (step > 2_000) throw new Error("A importação demorou demais para concluir.");
-        onProgress({ label: phase === "discard" ? "Conferindo" : "Concluindo", fraction: 0.98 });
       }
     }
     const finished = await finishBibleImport(finishInput);
@@ -150,6 +161,10 @@ export async function importBibleFromJw(
     onProgress({ label: "Pronto", fraction: 1 });
     return { translationId };
   } catch (error) {
+    if (swapping) {
+      const reason = error instanceof Error ? error.message : "A importação falhou.";
+      throw new Error(`${reason} Importe de novo para concluir: a Bíblia ficou incompleta.`);
+    }
     await abortBibleImport(stagingId).catch(() => undefined);
     throw error instanceof Error ? error : new Error("A importação falhou.");
   }

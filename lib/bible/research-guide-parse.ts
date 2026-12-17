@@ -5,6 +5,8 @@
  *
  * Verified against the real publication (símbolo `rsg19`): every verse in a
  * book starts with its own heading paragraph —
+ *   <p class="se"><a (class "su" from the 2026 edition on; the <strong> inside
+ *   the link is what tells a heading from a scripture cited in a paragraph)
  *   <p class="se"><a href="jwpub://b/NWTR/1:1:1-1:1:1" data-bid="1-1" class="b"><strong>1:1</strong></a></p>
  * — followed by zero or more citation paragraphs (class `su`/`sk`) until the
  * next heading. The heading's own `href` already spells out
@@ -17,14 +19,14 @@
  * from a cross-reference elsewhere in running prose.
  */
 
-const VERSE_HEADING = /<p\b[^>]*class="se"[^>]*>\s*<a\b[^>]*href="jwpub:\/\/b\/NWTR\/(\d{1,2}):(\d{1,3}):(\d{1,3})(?:-\d{1,2}:\d{1,3}:\d{1,3})?"[^>]*>[\s\S]*?<\/a>\s*<\/p>/g;
+const VERSE_HEADING = /<p\b[^>]*class="(?:se|su)"[^>]*>\s*<a\b[^>]*href="jwpub:\/\/b\/NWTR\/(\d{1,2}):(\d{1,3}):(\d{1,3})(?:-\d{1,2}:\d{1,3}:\d{1,3})?"[^>]*>\s*<strong>[\s\S]*?<\/a>\s*<\/p>/g;
 
 /**
- * Bump this whenever a change to how a `.jwpub` upload gets parsed/rewritten
- * (here, in lib/jwpub/sanitize.ts, or in the upload card itself) should force
- * a reimport even for someone reuploading the exact same file —
- * `checkResearchGuideNeedsImport` in app/(app)/research-guide-actions.ts
- * otherwise only compares the file's own hash, which doesn't change just
+ * Bump this whenever a change to how the guide gets parsed/rewritten (here, in
+ * lib/jwpub/sanitize.ts, or in lib/publications/import-jw.ts) should force a
+ * reimport of an unchanged file — Settings offers "Atualizar" when either this
+ * or jw.org's checksum differs from what was stored, and the checksum doesn't
+ * change just
  * because the app's own parsing logic did. History:
  *   1 — initial per-verse citation import (no embedded excerpts)
  *   2 — embeds Extract content inline (data-jwpub-extract) and stops
@@ -42,8 +44,9 @@ const VERSE_HEADING = /<p\b[^>]*class="se"[^>]*>\s*<a\b[^>]*href="jwpub:\/\/b\/N
  *   4 — re-import after the decode fix in `lib/jwpub/crypto.ts`
  *       (`looksLikeHtml`): ~0.4% of excerpts (e.g. Perspicaz "Galo, Canto do")
  *       had been stored as binary noise, which the Guia tab showed as "�".
+ *   5 — the 2026 edition's headings are class "su", not "se".
  */
-export const RESEARCH_GUIDE_IMPORT_VERSION = 4;
+export const RESEARCH_GUIDE_IMPORT_VERSION = 5;
 
 export interface ResearchGuideVerseBlock {
   bookOrder: number;

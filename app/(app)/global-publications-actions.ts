@@ -59,62 +59,6 @@ export interface GlobalPublicationFootnoteInput {
   contentHtml: string;
 }
 
-export interface GlobalPublicationStats {
-  title: string | null;
-  chapterCount: number;
-  importedAt: string | null;
-  sourceHash: string | null;
-}
-
-export async function getGlobalPublicationStats(symbol: string): Promise<GlobalPublicationStats> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { title: null, chapterCount: 0, importedAt: null, sourceHash: null };
-
-  const { data: pub } = await supabase
-    .from("global_publications")
-    .select("title")
-    .eq("symbol", symbol)
-    .maybeSingle();
-  const { data: meta } = await supabase
-    .from("global_publications_meta")
-    .select("chapter_count, imported_at, source_hash")
-    .eq("symbol", symbol)
-    .maybeSingle();
-
-  return {
-    title: pub?.title ?? null,
-    chapterCount: meta?.chapter_count ?? 0,
-    importedAt: meta?.imported_at ?? null,
-    sourceHash: meta?.source_hash ?? null,
-  };
-}
-
-/** Same skip-if-already-imported check as checkResearchGuideNeedsImport — see that function's own comment for why both the hash AND the import version have to match. */
-export async function checkGlobalPublicationNeedsImport(
-  symbol: string,
-  sourceHash: string,
-  importVersion: number
-): Promise<{ needsImport: boolean; error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { needsImport: true, error: "Sessão expirada." };
-
-  const { data } = await supabase
-    .from("global_publications_meta")
-    .select("source_hash, imported_at, import_version")
-    .eq("symbol", symbol)
-    .maybeSingle();
-
-  const alreadyImported =
-    data?.imported_at != null && data?.source_hash === sourceHash && data?.import_version === importVersion;
-  return { needsImport: !alreadyImported };
-}
-
 export async function beginGlobalPublicationImport(
   symbol: string,
   title: string,

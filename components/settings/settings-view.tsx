@@ -24,12 +24,9 @@ import { ThemeToggle } from "@/components/settings/theme-toggle";
 import { AccentToggle } from "@/components/settings/accent-toggle";
 import { AiUsageCard } from "@/components/settings/ai-usage-card";
 import { VectorQueueCard } from "@/components/settings/vector-queue-card";
+import { JwPublicationsCard } from "@/components/settings/jw-publications-card";
 import { GlobalVideoSyncCard } from "@/components/settings/global-video-sync-card";
 import { VideoScriptureIndexCard } from "@/components/settings/video-scripture-index-card";
-import { ResearchGuideUploadCard } from "@/components/settings/research-guide-upload-card";
-import { InsightUploadCard } from "@/components/settings/insight-upload-card";
-import { GlossaryUploadCard } from "@/components/settings/glossary-upload-card";
-import { ResearchGuideTopicsUploadCard } from "@/components/settings/research-guide-topics-upload-card";
 import { BackupExportCard } from "@/components/settings/backup-export-card";
 import { PrivacyLockCard } from "@/components/settings/privacy-lock-card";
 import { HighlightLabelsCard } from "@/components/settings/highlight-labels-card";
@@ -294,10 +291,7 @@ export function SettingsView({ userEmail }: SettingsViewProps) {
                 />
                 <GlobalVideoSyncCard />
                 <VideoScriptureIndexCard />
-                <ResearchGuideUploadCard />
-                <ResearchGuideTopicsUploadCard />
-                <InsightUploadCard />
-                <GlossaryUploadCard />
+                <JwPublicationsCard />
               </>
             )}
 

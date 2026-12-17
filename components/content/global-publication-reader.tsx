@@ -500,7 +500,7 @@ function PublicationArticle({
               <JwpubChapterSkeleton />
             ) : (
               // Trusted markup: rewritten and run through DOMPurify at import
-              // time (GlobalPublicationUploadCard), before ever being stored.
+              // time (lib/publications/import-jw.ts), before ever being stored.
               <div ref={contentRef}>
                 <HighlightableHtml
                   html={html}
