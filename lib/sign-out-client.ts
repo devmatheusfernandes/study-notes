@@ -5,6 +5,7 @@ import { useNotesStore } from "@/lib/store/notes-store";
 import { useLockStore } from "@/lib/store/lock-store";
 import { useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { deleteOfflineDatabase } from "@/lib/offline/idb";
+import { NOTES_DB_NAME } from "@/lib/store/idb-storage";
 import { forgetThisDevice } from "@/lib/offline/device-inventory";
 import { clearStudyMemoryCache } from "@/lib/cache/study-cache";
 import { useSharedStore } from "@/lib/store/shared-store";
@@ -14,7 +15,7 @@ const SYNC_GRACE_MS = 4000;
 
 /**
  * Signing out has to take the notes with it: the offline-first store keeps every
- * note (title + body in plain text) in localStorage, and the service worker keeps
+ * note (title + body in plain text) on the device (IndexedDB), and the service worker keeps
  * rendered pages and images in Cache Storage — all of which would still be
  * sitting on the device for whoever uses it next. Unsynced edits get a short
  * window to reach the server first, so signing out doesn't silently discard them.
@@ -55,6 +56,13 @@ export async function signOutAndWipeLocalData() {
   } catch {
     // Storage blocked — nothing to wipe.
   }
+
+  // The notes themselves live in IndexedDB; the database is dropped whole.
+  useNotesStore.persist.clearStorage();
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.deleteDatabase(NOTES_DB_NAME);
+    request.onsuccess = request.onerror = request.onblocked = () => resolve();
+  });
 
   // Downloaded publications (and the highlights and notes kept with them) belong to this account.
   await deleteOfflineDatabase();

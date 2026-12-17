@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { createQuotaSafeStorage } from "@/lib/store/quota-safe-storage";
+import { createIdbStorage } from "@/lib/store/idb-storage";
 import type { SyncStatus } from "@/components/content/sync-status";
 import { typeFromFileName, formatFileSize, type NoteType } from "@/lib/file-types";
 import { formatRelativeMeta } from "@/lib/format-date";
@@ -336,6 +337,22 @@ function opAction(op: PendingOp): () => Promise<{ error?: string }> {
     case "removeTagFromNote":
       return () => removeTagFromNoteRow(op.payload.noteId, op.payload.tagId);
   }
+}
+
+/** The stored copy under what this session already holds. */
+function mergePersisted(persisted: Partial<NotesStore> | undefined, current: NotesStore): NotesStore {
+  if (!persisted) return current;
+  const union = <T extends { id: string }>(live: T[], stored: T[] = []) => {
+    const ids = new Set(live.map((item) => item.id));
+    return [...live, ...stored.filter((item) => !ids.has(item.id))];
+  };
+  return {
+    ...current,
+    notes: union(current.notes, persisted.notes),
+    folders: union(current.folders, persisted.folders),
+    tags: union(current.tags, persisted.tags),
+    pendingOps: { ...persisted.pendingOps, ...current.pendingOps },
+  };
 }
 
 export const useNotesStore = create<NotesStore>()(
@@ -1004,13 +1021,20 @@ export const useNotesStore = create<NotesStore>()(
       name: "study-notes:notes",
       skipHydration: true,
       storage: createJSONStorage(() =>
-        createQuotaSafeStorage((state) => {
-          const ops = (state.pendingOps ?? []) as Array<{ entityId?: string }>;
-          const pending = new Set(ops.map((o) => o.entityId));
-          const notes = ((state.notes ?? []) as Array<{ id: string }>).filter((n) => pending.has(n.id));
-          return { ...state, notes };
-        })
+        createIdbStorage(
+          createQuotaSafeStorage((state) => {
+            const ops = Object.values((state.pendingOps ?? {}) as Record<string, { entityId?: string }>);
+            const pending = new Set(ops.map((o) => o.entityId));
+            const notes = ((state.notes ?? []) as Array<{ id: string }>).filter((n) => pending.has(n.id));
+            return { ...state, notes };
+          })
+        )
       ),
+      // Reading the device copy takes a moment: whatever was created or queued
+      // meanwhile is newer than what was stored, and must survive the merge.
+      merge: (persisted, current) => mergePersisted(persisted as Partial<NotesStore> | undefined, current),
+      // Writes are dropped until that read ends; this saves the merged result.
+      onRehydrateStorage: () => () => queueMicrotask(() => useNotesStore.setState({})),
       partialize: (s) => ({ notes: s.notes, folders: s.folders, tags: s.tags, pendingOps: s.pendingOps }),
     }
   )
