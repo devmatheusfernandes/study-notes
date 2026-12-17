@@ -22,7 +22,7 @@ export function ChatHydration({ conversations }: ChatHydrationProps) {
     }
     void listConversations()
       .then((rows) =>
-        setConversations(rows.map((r) => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updatedAt })))
+        setConversations(rows)
       )
       .catch(() => {
         // offline — keep whatever the store already has

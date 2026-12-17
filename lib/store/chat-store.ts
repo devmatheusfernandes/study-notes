@@ -42,10 +42,15 @@ export interface ChatConversation {
   title: string;
   status: "active" | "archived" | "trashed";
   updatedAt: number;
+  /** Plain-text start of the latest message, as of the last load. */
+  lastMessage?: string;
 }
 
 interface ChatStore {
   conversations: ChatConversation[];
+  /** Picked on /chats for a bulk action; the composer steps aside while any is. */
+  selectedIds: string[];
+  setSelectedIds: (ids: string[]) => void;
   isLoaded: boolean;
   messages: ChatMessage[];
   isStreaming: boolean;
@@ -73,6 +78,8 @@ interface ChatStore {
 
 export const useChatStore = create<ChatStore>((set, get) => ({
   conversations: [],
+  selectedIds: [],
+  setSelectedIds: (selectedIds) => set({ selectedIds }),
   isLoaded: false,
   messages: [],
   isStreaming: false,

@@ -11,6 +11,7 @@ export function ChatsDock() {
   const router = useRouter();
   const addConv = useChatStore((s) => s.addConversation);
   const [isCreating, setIsCreating] = useState(false);
+  const selecting = useChatStore((s) => s.selectedIds.length > 0);
 
   async function handleStartNewChat(message: string, allowedSourceTypes: string[]) {
     if (isCreating) return;
@@ -37,6 +38,9 @@ export function ChatsDock() {
       setIsCreating(false);
     }
   }
+
+  // The bulk action bar takes the composer's place at the bottom.
+  if (selecting) return null;
 
   return (
     <SmartComposer

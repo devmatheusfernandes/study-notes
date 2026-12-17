@@ -37,15 +37,31 @@ async function requireUser() {
   return { supabase, user };
 }
 
+/** A message as two lines of plain text: the markdown marks are noise at that size. */
+function toPreview(content: string | undefined): string | undefined {
+  if (!content) return undefined;
+  const text = content
+    .slice(0, 600)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/[*_`~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.slice(0, 220) || undefined;
+}
+
 export async function listConversations(): Promise<ChatConversationRow[]> {
   const { supabase, user } = await requireUser();
   if (!user) return [];
 
   const { data, error } = await supabase
     .from("chat_conversations")
-    .select("id, title, status, updated_at")
+    // The embedded limit applies per conversation: each one's latest message, for the list's preview.
+    .select("id, title, status, updated_at, chat_messages(content, created_at)")
     .in("status", ["active", "archived"])
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .order("created_at", { referencedTable: "chat_messages", ascending: false })
+    .limit(1, { referencedTable: "chat_messages" });
 
   if (error || !data) return [];
 
@@ -54,6 +70,7 @@ export async function listConversations(): Promise<ChatConversationRow[]> {
     title: row.title,
     status: row.status as ChatConversationRow["status"],
     updatedAt: new Date(row.updated_at).getTime(),
+    lastMessage: toPreview(row.chat_messages?.[0]?.content),
   }));
 }
 
@@ -153,35 +170,22 @@ export const getConversationMessages = cache(async function getConversationMessa
   };
 });
 
-export async function archiveConversation(id: string): Promise<{ error?: string }> {
+export async function bulkSetConversationStatus(ids: string[], status: "active" | "archived"): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão expirada." };
+  if (ids.length === 0 || (status !== "active" && status !== "archived")) return {};
 
-  const { error } = await supabase
-    .from("chat_conversations")
-    .update({ status: "archived" })
-    .eq("id", id);
-
-  return error ? { error: "Não foi possível arquivar." } : {};
+  const { error } = await supabase.from("chat_conversations").update({ status }).in("id", ids);
+  if (!error) return {};
+  return { error: status === "archived" ? "Não foi possível arquivar." : "Não foi possível restaurar." };
 }
 
-export async function restoreConversation(id: string): Promise<{ error?: string }> {
+export async function bulkDeleteConversations(ids: string[]): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão expirada." };
+  if (ids.length === 0) return {};
 
-  const { error } = await supabase
-    .from("chat_conversations")
-    .update({ status: "active" })
-    .eq("id", id);
-
-  return error ? { error: "Não foi possível restaurar." } : {};
-}
-
-export async function deleteConversation(id: string): Promise<{ error?: string }> {
-  const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
-
-  const { error } = await supabase.from("chat_conversations").delete().eq("id", id);
+  const { error } = await supabase.from("chat_conversations").delete().in("id", ids);
   return error ? { error: "Não foi possível excluir." } : {};
 }
 

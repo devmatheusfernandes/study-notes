@@ -17,6 +17,7 @@ export default async function ChatsPage() {
     title: r.title,
     status: r.status,
     updatedAt: r.updatedAt,
+    lastMessage: r.lastMessage,
   }));
 
   return (
