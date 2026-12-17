@@ -115,7 +115,9 @@ const IMPORT_TABLES: { key: BibleImportTable; table: string; slice: number }[] =
   { key: "verses", table: "bible_verses", slice: 600 },
   { key: "footnotes", table: "bible_footnotes", slice: 2000 },
   { key: "studyNotes", table: "bible_study_notes", slice: 500 },
-  { key: "outline", table: "bible_outline", slice: 1000 },
+  // One statement: every row points at its parent (a deferred foreign key checked when the statement ends),
+  // so a slice that leaves the next one's parents behind is refused. ~6 000 rows is well inside the time limit.
+  { key: "outline", table: "bible_outline", slice: 20_000 },
   { key: "crossReferences", table: "bible_cross_references", slice: 400 },
   { key: "appendices", table: "bible_appendices", slice: 200 },
 ];
@@ -390,7 +392,8 @@ export async function swapBibleImportStep(
     return { ok: true, done: true };
   } catch (error) {
     console.error("Erro ao trocar a Bíblia importada:", error);
-    return { ok: false, error: "Não foi possível concluir a importação." };
+    const reason = error instanceof Error ? error.message.slice(0, 160) : "";
+    return { ok: false, error: `Não foi possível concluir a importação${reason ? ` (${reason})` : ""}.` };
   }
 }
 
