@@ -3,6 +3,7 @@
 import { NoteHighlight } from "@/lib/tiptap/note-highlight";
 import { CollapsibleHeadings } from "@/lib/tiptap/collapsible-headings";
 import { FindInNote } from "@/lib/tiptap/find-in-note";
+import { KeepScrollOnRemote } from "@/lib/tiptap/keep-scroll-on-remote";
 import { NoteFindBar } from "@/components/content/note-find-bar";
 import { NoteOutline, type NoteOutlineOptions } from "@/components/content/note-outline";
 import { useIsMobile } from "@/hooks/ui/use-device";
@@ -284,6 +285,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
               render: renderRemoteCaret,
               selectionRender: renderRemoteSelection,
             }),
+            KeepScrollOnRemote,
           ]
         : [StarterKit.configure({ link: LINK_OPTIONS })],
     [collabDoc, collabProvider, collabUserName, collabUserColor]
