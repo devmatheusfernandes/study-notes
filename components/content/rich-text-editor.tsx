@@ -4,6 +4,7 @@ import { NoteHighlight } from "@/lib/tiptap/note-highlight";
 import { CollapsibleHeadings } from "@/lib/tiptap/collapsible-headings";
 import { FindInNote } from "@/lib/tiptap/find-in-note";
 import { KeepScrollOnRemote } from "@/lib/tiptap/keep-scroll-on-remote";
+import { jumpToPeer } from "@/lib/tiptap/jump-to-peer";
 import { NoteFindBar } from "@/components/content/note-find-bar";
 import { NoteOutline, type NoteOutlineOptions } from "@/components/content/note-outline";
 import { useIsMobile } from "@/hooks/ui/use-device";
@@ -222,6 +223,8 @@ export interface RichTextEditorHandle {
    * this cosmetic.
    */
   scrollToText: (text: string) => boolean;
+  /** Scrolls to where someone else in a shared note is (or last was). False when they haven't been in the text. */
+  scrollToPeer: (peer: { clientId: number; color: string }) => boolean;
 }
 
 /**
@@ -271,7 +274,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
   const collabProvider = collab?.provider;
   const collabUserName = collab?.user.name;
   const collabUserColor = collab?.user.color;
-  const idleCaretCss = useIdleCaretCss(collabProvider?.awareness, collabDoc);
+  const { css: idleCaretCss, reveal: revealCaret } = useIdleCaretCss(collabProvider?.awareness, collabDoc);
   const collabExtensions = useMemo(
     () =>
       collabDoc && collabProvider
@@ -865,6 +868,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
       editor?.chain().focus().setImageUploadNode().run();
     },
     openFind: () => openFindBar(),
+    scrollToPeer: ({ clientId, color }) => {
+      const cursor = collabProvider?.lastCursorOf(clientId);
+      if (!editor || !cursor || !jumpToPeer(editor, cursor, color)) return false;
+      revealCaret(clientId);
+      return true;
+    },
     scrollToText: (text: string) => {
       const target = text.trim().toLowerCase();
       if (!editor || !target) return false;

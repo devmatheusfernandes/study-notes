@@ -6,7 +6,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { createClient } from "@/lib/supabase/client";
 import { saveCollabState, type CollabRole } from "@/app/(app)/collab-actions";
 import { fetchCollabAccess, fetchCollabOpen, postCollabSeed } from "./collab-api";
-import { SupabaseYjsProvider, type PresenceUser } from "./supabase-provider";
+import { SupabaseYjsProvider, type PresencePeer, type PresenceUser } from "./supabase-provider";
 import { fromBase64, toBase64 } from "./base64";
 import { collaboratorColor } from "./colors";
 import { clearCollabDocument, collabDbName as idbName } from "./device-copy";
@@ -42,7 +42,7 @@ export interface CollabSession {
   provider: SupabaseYjsProvider | null;
   self: PresenceUser | null;
   /** Others in the note right now. */
-  peers: PresenceUser[];
+  peers: PresencePeer[];
   /** HTML to build the very first Yjs state from (only while `needsSeed`). */
   seedHtml: string | null;
   needsSeed: boolean;
@@ -64,7 +64,7 @@ export function useCollabDoc(noteId: string | undefined, opts: { knownShared: bo
   const [doc, setDoc] = useState<Y.Doc | null>(null);
   const [provider, setProvider] = useState<SupabaseYjsProvider | null>(null);
   const [self, setSelf] = useState<PresenceUser | null>(null);
-  const [peers, setPeers] = useState<PresenceUser[]>([]);
+  const [peers, setPeers] = useState<PresencePeer[]>([]);
   const [seedHtml, setSeedHtml] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "offline">("saved");
   const [viewerFallback, setViewerFallback] = useState<{ title: string; body: string } | null>(null);

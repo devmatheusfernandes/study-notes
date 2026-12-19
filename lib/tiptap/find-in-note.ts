@@ -127,7 +127,7 @@ export function getFindState(editor: Editor): FindState {
  * A match inside a collapsed section is invisible — open the sections that
  * hide it (several, if they are nested) before scrolling to it.
  */
-function expandSectionsHiding(editor: Editor, pos: number) {
+export function expandSectionsHiding(editor: Editor, pos: number) {
   const children = topLevelChildren(editor.state.doc);
   const at = children.findIndex((child) => pos >= child.pos && pos < child.pos + child.node.nodeSize);
   if (at === -1) return;

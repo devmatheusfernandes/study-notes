@@ -1029,15 +1029,25 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
             {collabReady && collab.peers.length > 0 && (
               <div className="flex shrink-0 -space-x-1.5" aria-label="Pessoas nesta nota">
                 {collab.peers.slice(0, 3).map((peer, i) => (
-                  <span
+                  <Button
                     key={peer.name + "-" + i}
-                    title={peer.role === "viewer" ? peer.name + " (só vendo)" : peer.name}
-                    aria-label={peer.name}
-                    className="flex size-7 items-center justify-center rounded-full font-mono text-[11px] font-semibold text-white ring-2 ring-background"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    title={peer.role === "viewer" ? peer.name + " (só vendo)" : "Ir até " + peer.name}
+                    aria-label={"Ir até " + peer.name}
+                    // Keeps the caret where it is: jumping is only a look.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (!editorRef.current?.scrollToPeer(peer)) {
+                        notify.info(peer.name + " ainda não está em nenhum ponto do texto");
+                      }
+                    }}
+                    className="size-7 rounded-full font-mono text-[11px] font-semibold text-white ring-2 ring-background hover:text-white hover:brightness-110"
                     style={{ backgroundColor: peer.color }}
                   >
                     {peer.name.slice(0, 1).toUpperCase()}
-                  </span>
+                  </Button>
                 ))}
                 {collab.peers.length > 3 && (
                   <span className="flex size-7 items-center justify-center rounded-full bg-secondary font-mono text-[11px] ring-2 ring-background">

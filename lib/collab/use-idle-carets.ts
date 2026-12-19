@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type * as Y from "yjs";
 import type { Awareness } from "y-protocols/awareness";
 
@@ -17,9 +17,14 @@ export const CARET_IDLE_MS = 4000;
  * Returns a stylesheet rather than touching the elements: ProseMirror creates
  * and moves the caret widgets itself, and a rule keyed on `data-client` (see
  * RichTextEditor's caret render) survives that.
+ *
+ * `reveal` brings one back on request (jumping to that person).
  */
-export function useIdleCaretCss(awareness: Awareness | undefined, doc: Y.Doc | undefined): string {
+export function useIdleCaretCss(awareness: Awareness | undefined, doc: Y.Doc | undefined) {
   const [idle, setIdle] = useState<ReadonlySet<number>>(new Set());
+
+  const activeRef = useRef<(client: number) => void>(() => {});
+  const reveal = useCallback((client: number) => activeRef.current(client), []);
 
   useEffect(() => {
     if (!awareness || !doc) return;
@@ -46,6 +51,8 @@ export function useIdleCaretCss(awareness: Awareness | undefined, doc: Y.Doc | u
         setTimeout(() => setIdleState(client, true), CARET_IDLE_MS)
       );
     }
+
+    activeRef.current = active;
 
     function moved(client: number) {
       const cursor = awareness!.getStates().get(client)?.cursor;
@@ -78,11 +85,12 @@ export function useIdleCaretCss(awareness: Awareness | undefined, doc: Y.Doc | u
     };
   }, [awareness, doc]);
 
-  return [...idle]
+  const css = [...idle]
     .map(
       (client) =>
         `.collaboration-carets__caret[data-client="${client}"]{opacity:0}` +
         `.ProseMirror-yjs-selection[data-client="${client}"]{background-color:transparent!important}`
     )
     .join("");
+  return { css, reveal };
 }

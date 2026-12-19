@@ -39,6 +39,17 @@ export interface PresenceUser {
   role: string;
 }
 
+/** Someone else in the note; `clientId` is their Yjs client, which is what their caret is keyed by. */
+export interface PresencePeer extends PresenceUser {
+  clientId: number;
+}
+
+/** A published caret: Yjs relative positions, as they come off the wire. */
+export interface PeerCursor {
+  anchor: unknown;
+  head: unknown;
+}
+
 type Status = "connecting" | "connected" | "disconnected";
 
 export class SupabaseYjsProvider {
@@ -49,7 +60,9 @@ export class SupabaseYjsProvider {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
   private needsRefreshBroadcast = false;
-  private presenceListeners = new Set<(users: PresenceUser[]) => void>();
+  private presenceListeners = new Set<(users: PresencePeer[]) => void>();
+  /** Where each person was last seen: their caret is unpublished when their editor blurs. */
+  private lastCursors = new Map<number, PeerCursor>();
   private refreshListeners = new Set<() => void>();
   private statusListeners = new Set<(status: Status) => void>();
 
@@ -62,10 +75,22 @@ export class SupabaseYjsProvider {
     this.awareness = new Awareness(doc);
     doc.on("update", this.onDocUpdate);
     this.awareness.on("update", this.onAwarenessUpdate);
+    this.awareness.on("change", this.rememberCursors);
     void this.connect();
   }
 
-  onPresence(fn: (users: PresenceUser[]) => void) {
+  lastCursorOf(clientId: number): PeerCursor | null {
+    return this.lastCursors.get(clientId) ?? null;
+  }
+
+  private rememberCursors = ({ added, updated }: { added: number[]; updated: number[] }) => {
+    for (const client of [...added, ...updated]) {
+      const cursor = this.awareness.getStates().get(client)?.cursor as PeerCursor | null | undefined;
+      if (cursor) this.lastCursors.set(client, cursor);
+    }
+  };
+
+  onPresence(fn: (users: PresencePeer[]) => void) {
     this.presenceListeners.add(fn);
     return () => this.presenceListeners.delete(fn);
   }
@@ -120,9 +145,8 @@ export class SupabaseYjsProvider {
         const state = channel.presenceState<PresenceUser>();
         const users = Object.entries(state)
           .filter(([key]) => key !== String(this.doc.clientID))
-          .map(([, metas]) => metas[0])
-          .filter(Boolean)
-          .map((m) => ({ name: m.name, color: m.color, role: m.role }));
+          .filter(([, metas]) => metas[0])
+          .map(([key, [m]]) => ({ clientId: Number(key), name: m.name, color: m.color, role: m.role }));
         for (const fn of this.presenceListeners) fn(users);
       })
       .subscribe((status) => {
@@ -214,6 +238,7 @@ export class SupabaseYjsProvider {
     removeAwarenessStates(this.awareness, [this.doc.clientID], "destroy");
     this.doc.off("update", this.onDocUpdate);
     this.awareness.off("update", this.onAwarenessUpdate);
+    this.awareness.off("change", this.rememberCursors);
     this.awareness.destroy();
     if (this.channel) void this.supabase.removeChannel(this.channel);
     this.channel = null;
