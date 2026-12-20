@@ -24,8 +24,20 @@ export function LoginForm() {
   // plain client read (no Suspense boundary needed on an otherwise static
   // page) — see app/share-target/route.ts, which redirects here with this
   // param when a shared item arrived while signed out.
+  const [linkError, setLinkError] = useState<string | null>(null);
   useEffect(() => {
-    setSharedDropped(new URLSearchParams(window.location.search).get("shared") === "dropped");
+    const params = new URLSearchParams(window.location.search);
+    setSharedDropped(params.get("shared") === "dropped");
+    // /auth/callback sends failed e-mail links here.
+    const error = params.get("error");
+    if (error === "reset") {
+      setLinkError(
+        "Não foi possível validar o link de redefinição — ele pode ter expirado ou sido aberto em outro navegador. Peça um novo link e abra-o no mesmo navegador em que o pediu.",
+      );
+      setMode("forgot");
+    } else if (error === "auth") {
+      setLinkError("Não foi possível validar o link do e-mail. Peça um novo e tente de novo.");
+    }
   }, []);
 
   const [forgotState, forgotAction, forgotPending] = useActionState(
@@ -82,6 +94,12 @@ export function LoginForm() {
                   : "Leva menos de um minuto. Suas notas ficam disponíveis offline, sempre."}
               </p>
             </div>
+
+            {linkError && (
+              <Alert variant="destructive">
+                <AlertDescription>{linkError}</AlertDescription>
+              </Alert>
+            )}
 
             {sharedDropped && (
               <Alert>
