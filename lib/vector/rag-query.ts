@@ -688,7 +688,7 @@ const TITLE_SEARCH_STOPWORDS = new Set([
   "explique", "explica", "explicar", "explicam", "explicou", "diz", "dizem", "liste", "listar", "lista",
   "quantos", "quantas", "quanto", "vida", "texto", "textos", "trecho", "trechos", "publicacoes", "livro",
   "artigo", "artigos", "assunto", "tema", "parte", "minuto", "comeca", "foram", "publicados", "publicadas",
-  "publicado", "publicada", "jeova", "deus", "fazer", "faz", "outra", "outro", "outras", "outros", "vamos",
+  "publicado", "publicada", "fazer", "faz", "outra", "outro", "outras", "outros", "vamos",
   "estudar", "meio", "semana", "desta", "nesta", "vem", "passada", "proxima", "programacao", "reuniao", "curto", "curta",
 ]);
 
@@ -717,20 +717,29 @@ export function extractTitleKeywords(query: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
   const seen = new Set<string>();
-  const result: string[] = [];
+  const candidates: string[] = [];
   for (const w of rawWords) {
-    const stripped = stripAccentsLower(w);
-    if (stripped.length < 3 || TITLE_SEARCH_STOPWORDS.has(stripped)) continue;
+    if (stripAccentsLower(w).length < 3) continue;
     if (seen.has(w)) continue;
     seen.add(w);
-    result.push(w);
+    candidates.push(w);
   }
-  return result;
+  return withoutStopwords(candidates);
 }
+
+/**
+ * Words that are noise next to a real subject ("o que Jeová diz sobre o amor")
+ * but ARE the subject when little else is left ("dia de Jeová", "o nome de
+ * Deus"). They are dropped only while at least two other keywords remain.
+ */
+const WEAK_KEYWORDS = new Set(["jeova", "deus"]);
 
 /** Planner keywords minus the generic words it still lets through now and then ("vídeo", "discursos"). */
 export function withoutStopwords(words: string[]): string[] {
-  return words.filter((w) => !TITLE_SEARCH_STOPWORDS.has(stripAccentsLower(w)));
+  const kept = words.filter((w) => !TITLE_SEARCH_STOPWORDS.has(stripAccentsLower(w)));
+  const strong = kept.filter((w) => !WEAK_KEYWORDS.has(stripAccentsLower(w)));
+  // One strong word plus a weak one ("dia" + "Jeová") is a real subject; a weak word alone is not.
+  return strong.length === 1 ? kept : strong;
 }
 
 export interface PublishPeriod {
