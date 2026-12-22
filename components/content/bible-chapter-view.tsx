@@ -9,6 +9,7 @@ import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { HighlightSwatch } from "@/components/ui/highlight-swatch";
 import { verseMarkersToHtml } from "@/lib/bible/verse-markers";
+import { HighlightCommentsRail } from "@/components/content/highlight-comments-rail";
 import { wrapTokenRange, getTokenRangeForSelection, unwrapHighlightMarks } from "@/lib/jwlibrary/paragraph-tokens";
 
 interface BibleChapterViewProps {
@@ -48,6 +49,10 @@ interface BibleChapterViewProps {
   onOpenStudy?: (verse: number, tab: "notas") => void;
   /** A footnote symbol or reference letter in the text was tapped — opens what it points at in the study panel. Without it the tap falls back to `onOpenStudy`. */
   onOpenMarker?: (verse: number, marker: { kind: "f" | "m"; id: number; letter: string }) => void;
+  /** Notes float in the margin beside their highlights (when the column leaves room for them). */
+  showComments?: boolean;
+  /** "Salmos 37:3" — the label on a note card. */
+  commentLabel?: (verse: number) => string;
 }
 
 /** Roughly half the selection pill's rendered width (6 swatches + divider + note button), used only to keep it inside the viewport. */
@@ -116,8 +121,11 @@ export function BibleChapterView({
   studyNoteVerses,
   onOpenStudy,
   onOpenMarker,
+  showComments = false,
+  commentLabel,
 }: BibleChapterViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const hadHighlightsRef = useRef(false);
   const animateRef = useRef(false);
 
@@ -391,8 +399,19 @@ export function BibleChapterView({
     return () => clearTimeout(timer);
   }, [verses, targetVerse]);
 
+  function openHighlightNote(highlight: BibleVerseHighlight) {
+    if (!highlight.note) return;
+    onHighlightNote?.({
+      ...highlight.note,
+      userMarkId: highlight.colorIndex !== null ? highlight.id : null,
+      colorIndex: highlight.colorIndex,
+      verse: highlight.verse,
+    });
+  }
+
   return (
     <>
+      <div ref={wrapperRef} className="relative mx-auto w-full max-w-2xl">
       <motion.div
         key={verses[0]?.id ?? "empty"}
         initial={{ opacity: 0, y: 8 }}
@@ -400,7 +419,7 @@ export function BibleChapterView({
         transition={{ duration: 0.25, ease: "easeOut" }}
         ref={containerRef}
         data-bible-markers-tappable=""
-        className="mx-auto w-full max-w-2xl text-[15px] leading-relaxed text-foreground/90"
+        className="w-full text-[15px] leading-relaxed text-foreground/90"
       >
         {/*
           `whitespace-pre-line` (here and in the other two surfaces that render
@@ -493,6 +512,16 @@ export function BibleChapterView({
           )
         )}
       </motion.div>
+      {showComments && (
+        <HighlightCommentsRail
+          containerRef={containerRef}
+          wrapperRef={wrapperRef}
+          highlights={highlights}
+          labelFor={commentLabel ?? ((verse) => `v. ${verse}`)}
+          onEdit={openHighlightNote}
+        />
+      )}
+      </div>
 
       {selectionPrompt && (
         // Sibling of the motion.div above, not nested inside it — same

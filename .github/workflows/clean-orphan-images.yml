@@ -1,0 +1,47 @@
+name: Clean orphan note images
+
+# Weekly sweep of the `note-images` bucket. It only LISTS what it would delete
+# until the repository variable CLEAN_IMAGES_APPLY is set to "true"
+# (Settings → Secrets and variables → Actions → Variables). A manual run can
+# choose either way with the `apply` input.
+on:
+  schedule:
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Actually delete (otherwise dry run)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clean-orphan-images
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only the two libraries the script imports — no need for the app's full install.
+      - run: npm install --no-save --no-package-lock pg @supabase/supabase-js
+      - name: Sweep
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply || vars.CLEAN_IMAGES_APPLY == 'true' }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            node scripts/clean-orphan-images.mjs --apply
+          else
+            node scripts/clean-orphan-images.mjs
+          fi

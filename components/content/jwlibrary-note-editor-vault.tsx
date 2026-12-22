@@ -449,7 +449,14 @@ export function JwlibraryNoteEditorVault({
             )}
 
             {locationReady ? (
-              <RichTextEditor content={content} onChange={setContent} placeholder="Escreva sua nota…" />
+              <>
+                <RichTextEditor
+                  content={content}
+                  onChange={setContent}
+                  placeholder="Escreva sua nota…"
+                  className="[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-2xl [&_.ProseMirror>img:first-child]:object-cover"
+                />
+              </>
             ) : (
               <p className="py-6 text-center text-[13px] text-muted-foreground">
                 Escolha onde essa nota se conecta pra continuar.

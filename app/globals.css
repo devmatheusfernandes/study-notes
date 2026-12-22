@@ -493,6 +493,13 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--foreground);
 }
 
+/* The words a floating note card belongs to, while the pointer is on the card
+   (highlight-comments-rail.tsx) — for a note that has no highlight of its own. */
+::highlight(note-hover) {
+  background-color: color-mix(in oklab, var(--accent) 30%, transparent);
+  color: var(--foreground);
+}
+
 
 /* Tela cheia (leitor de PDF / editor de nota): o menu lateral some junto com a barra do navegador. */
 html[data-immersive] [data-app-sidebar] {

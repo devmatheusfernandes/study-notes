@@ -139,7 +139,7 @@ async function uploadImageFile(file: File): Promise<string> {
   return url;
 }
 
-async function insertImageFile(editor: Editor, file: File) {
+async function insertImageFile(editor: Editor, file: File, options?: { cover?: boolean }) {
   if (!file.type.startsWith("image/")) return;
 
   let url: string;
@@ -153,6 +153,15 @@ async function insertImageFile(editor: Editor, file: File) {
   // over an active selection replaces it (standard ProseMirror behavior),
   // which would silently delete the user's selected text/content instead of
   // just adding the image where the cursor was.
+  if (options?.cover) {
+    const first = editor.state.doc.firstChild;
+    if (first?.type.name === "image") {
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { ...first.attrs, src: url }));
+    } else {
+      editor.chain().insertContentAt(0, { type: "image", attrs: { src: url } }).run();
+    }
+    return;
+  }
   const end = editor.state.selection.to;
   editor.chain().focus().setTextSelection(end).setImage({ src: url }).run();
 }
@@ -213,6 +222,11 @@ export interface RichTextEditorHandle {
   openFind: () => void;
   /** Opens the native file picker to insert an image — for a trigger button that lives outside this component (see note-editor.tsx's header). */
   openImagePicker: () => void;
+  /**
+   * Opens the system file dialog straight away and inserts what is chosen — for a plain "Adicionar imagem" button.
+   * With `cover`, the image goes first in the note (replacing the one already there), where a highlight note shows it as its cover.
+   */
+  pickImageFile: (options?: { cover?: boolean }) => void;
   /**
    * Selects the first case-insensitive occurrence of `text` and scrolls it
    * into view — used to jump straight to the match when a note is opened
@@ -806,20 +820,24 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
         return false;
       },
       handleDrop: (_view, event) => {
-        const file = event.dataTransfer?.files?.[0];
-        if (!file || !editor) return false;
+        const files = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
+        if (files.length === 0 || !editor) return false;
         event.preventDefault();
-        void insertImageFile(editor, file);
+        void (async () => {
+          for (const file of files) await insertImageFile(editor, file);
+        })();
         return true;
       },
       // A passage copied out of a .jwpub reader arrives with its citations as
       // links; turn them into note references before ProseMirror parses it.
       transformPastedHTML: (html) => convertPastedJwpubLinks(html),
       handlePaste: (_view, event) => {
-        const file = Array.from(event.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-        if (!file || !editor) return false;
+        const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+        if (files.length === 0 || !editor) return false;
         event.preventDefault();
-        void insertImageFile(editor, file);
+        void (async () => {
+          for (const file of files) await insertImageFile(editor, file);
+        })();
         return true;
       },
     },
@@ -866,6 +884,20 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
   useImperativeHandle(ref, () => ({
     openImagePicker: () => {
       editor?.chain().focus().setImageUploadNode().run();
+    },
+    pickImageFile: (options) => {
+      if (!editor) return;
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.multiple = true;
+      input.onchange = () => {
+        // One after another: each insert lands where the previous one left the cursor.
+        void (async () => {
+          for (const file of Array.from(input.files ?? [])) await insertImageFile(editor, file, options);
+        })();
+      };
+      input.click();
     },
     openFind: () => openFindBar(),
     scrollToPeer: ({ clientId, color }) => {

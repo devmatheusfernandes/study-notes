@@ -32,6 +32,9 @@ interface PreferencesStore {
   setViewMode: (mode: ViewMode) => void;
   setJwlibraryViewMode: (mode: ViewMode) => void;
   setPenOnly: (penOnly: boolean) => void;
+  /** /bible: notes float beside their highlights, like comments in a document. Client-only, per device (it depends on the screen). */
+  showComments: boolean;
+  setShowComments: (showComments: boolean) => void;
   setSelectedSourceFilters: (filters: string[]) => void;
   hydratePreferences: (prefs: UserPreferencesData) => void;
 }
@@ -77,6 +80,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setJwlibraryViewMode: (jwlibraryViewMode) => set({ jwlibraryViewMode }),
 
       setPenOnly: (penOnly) => set({ penOnly }),
+
+      showComments: false,
+      setShowComments: (showComments) => set({ showComments }),
 
       showOutline: false,
       setShowOutline: (showOutline) => set({ showOutline }),

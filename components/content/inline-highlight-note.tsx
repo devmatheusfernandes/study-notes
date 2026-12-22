@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/content/rich-text-editor";
 import { queueCreateNote, queueUpdateNote } from "@/lib/offline/jwlibrary-mutations";
@@ -106,7 +107,12 @@ export function InlineHighlightNote({
         content={content}
         onChange={setContent}
         placeholder="Escreva sua nota…"
-        className={plain ? "text-[13.5px] [&_.ProseMirror]:min-h-12 [&_.ProseMirror]:text-[13.5px]" : "text-[13.5px] [&_.ProseMirror]:min-h-40 [&_.ProseMirror]:text-[13.5px]"}
+        className={cn(
+          "text-[13.5px] [&_.ProseMirror]:text-[13.5px]",
+          plain ? "[&_.ProseMirror]:min-h-12" : "[&_.ProseMirror]:min-h-40",
+          // One image is the note's cover: first in the text, edge to edge, rounded.
+          "[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-2xl [&_.ProseMirror>img:first-child]:object-cover"
+        )}
       />
     </div>
   );

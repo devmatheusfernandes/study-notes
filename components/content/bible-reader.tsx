@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Languages, Layers } from "lucide-react";
+import { ChevronLeft, ChevronRight, Languages, Layers, MessageSquareText } from "lucide-react";
+import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { RsvpButton } from "@/components/content/rsvp-button";
 import { versesToHtml } from "@/lib/rsvp/verses";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,9 @@ interface BibleTopHeaderProps {
   backLabel?: string;
   studyOpen?: boolean;
   onToggleStudy?: () => void;
+  /** Notes floating beside their highlights — the button only shows where there is a chapter to read. */
+  commentsOn?: boolean;
+  onToggleComments?: () => void;
   /** Text the header's speed-reader button reads (HTML); no button when empty. */
   rsvpHtml?: string | null;
   userEmail?: string;
@@ -112,6 +116,8 @@ function BibleTopHeader({
   backLabel = "Trocar de capítulo",
   studyOpen,
   onToggleStudy,
+  commentsOn,
+  onToggleComments,
   rsvpHtml,
   userEmail,
   searchQuery,
@@ -154,6 +160,23 @@ function BibleTopHeader({
           <Languages className="size-4" />
         </button>
         <BibleLibraryVault open={libraryOpen} onOpenChange={setLibraryOpen} />
+        {onToggleComments && (
+          <button
+            type="button"
+            onClick={onToggleComments}
+            aria-label="Comentários"
+            aria-pressed={commentsOn}
+            title={commentsOn ? "Ocultar notas ao lado do texto" : "Mostrar notas ao lado do texto"}
+            className={cn(
+              "shrink-0 rounded-full p-2 transition-colors",
+              commentsOn
+                ? "bg-primary/[0.18] text-accent"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+            )}
+          >
+            <MessageSquareText className="size-4" />
+          </button>
+        )}
         {onToggleStudy && (
           <button
             type="button"
@@ -572,6 +595,8 @@ function BibleReaderContent({
   // (the same gesture that opens the highlight-color popup) re-scopes it to
   // that verse. While closed, no cross-reference/video/guide request is made.
   const [studyOpen, setStudyOpen] = useState(false);
+  const showComments = usePreferencesStore((s) => s.showComments);
+  const setShowComments = usePreferencesStore((s) => s.setShowComments);
   const [studyTab, setStudyTab] = useState<BibleStudyTab>("notas");
 
   const handleVerseSelected = useCallback((verse: number) => {
@@ -1039,6 +1064,8 @@ function BibleReaderContent({
           onBack={() => setScreen("chapters")}
           studyOpen={studyOpen}
           onToggleStudy={() => setStudyOpen((v) => !v)}
+          commentsOn={showComments}
+          onToggleComments={() => setShowComments(!showComments)}
           userEmail={userEmail}
           {...searchHeaderProps}
         />
@@ -1077,6 +1104,8 @@ function BibleReaderContent({
               studyNoteVerses={studyNoteVerses}
               onOpenStudy={handleOpenStudy}
               onOpenMarker={handleOpenMarker}
+              showComments={showComments}
+              commentLabel={(verse) => `${currentBook?.book ?? ""} ${chapter}:${verse}`.trim()}
             />
           )}
         </div>
