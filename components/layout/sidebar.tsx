@@ -60,7 +60,11 @@ export function Sidebar() {
           every ancestor's overflow and on the page's own scroll, and on the
           Bible screen it scrolled away with the content. This spacer holds the
           sidebar's column in the flex row so the content keeps its offset. */}
-      <div aria-hidden data-app-sidebar className={cn("hidden shrink-0 md:block", transition, width)} />
+      <div aria-hidden data-app-sidebar className={cn("hidden shrink-0 md:block", width)} />
+      {/* The spacer's width snaps instead of animating: transitioning it re-flowed
+          the whole page (editor, chapter text) on every frame, which was the
+          lag. Only the fixed <aside> — cheap, nothing depends on its size —
+          animates, so the content shifts once and the menu slides. */}
       {/* Collapsing is the header button's job only. The whole <aside> used to be
           a click target, so a stray click in the gaps between items folded the
           menu (and its title/aria-label fired on every hover). */}

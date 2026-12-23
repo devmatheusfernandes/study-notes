@@ -454,7 +454,7 @@ export function JwlibraryNoteEditorVault({
                   content={content}
                   onChange={setContent}
                   placeholder="Escreva sua nota…"
-                  className="[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-md [&_.ProseMirror>img:first-child]:object-cover"
+                  className="[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:object-cover"
                 />
               </>
             ) : (

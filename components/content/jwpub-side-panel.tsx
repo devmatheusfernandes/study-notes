@@ -140,10 +140,16 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
     <AnimatePresence initial={false}>
       {open && (
         <motion.aside
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: isTop ? width : 0, opacity: isTop ? 1 : 0 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 320, damping: 34 }}
+          // Only opacity and the inner slide are animated. Animating the aside's
+          // `width` re-flowed the whole reading column (a big ProseMirror
+          // document or a chapter) on every frame, which is what made panels
+          // open choppy. The width now snaps once and the panel slides in on
+          // the compositor.
+          initial={{ opacity: 0 }}
+          animate={{ opacity: isTop ? 1 : 0 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+          style={{ width: isTop ? width : 0 }}
           // A collapsed panel is still in the DOM (that's what preserves its
           // scroll position), so it has to be taken out of the tab order and
           // the accessibility tree too — otherwise Tab lands on controls
@@ -151,7 +157,13 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
           inert={!isTop}
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-sidebar md:block"
         >
-          <div className="flex h-full flex-col" style={{ width }}>
+          <motion.div
+            className="flex h-full flex-col"
+            style={{ width }}
+            initial={{ x: 32 }}
+            animate={{ x: isTop ? 0 : 32 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
             <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-5">
               {(onBack || previousTitle) && (
                 <button
@@ -202,7 +214,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
               {/* In-place navigation: whatever this panel opens covers its body, with a back arrow (see EmbeddedPanelKind). */}
               {overlays && <EmbeddedPanelProvider value="sidebar">{overlays}</EmbeddedPanelProvider>}
             </div>
-          </div>
+          </motion.div>
         </motion.aside>
       )}
     </AnimatePresence>

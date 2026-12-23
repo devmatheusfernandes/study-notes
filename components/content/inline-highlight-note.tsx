@@ -111,8 +111,8 @@ export function InlineHighlightNote({
         className={cn(
           "text-[13.5px] [&_.ProseMirror]:text-[13.5px]",
           plain ? "[&_.ProseMirror]:min-h-12" : "[&_.ProseMirror]:min-h-40",
-          // One image is the note's cover: first in the text, edge to edge, rounded.
-          "[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-md [&_.ProseMirror>img:first-child]:object-cover"
+          // One image is the note's cover: first in the text, edge to edge, square corners.
+          "[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:object-cover"
         )}
       />
     </div>
