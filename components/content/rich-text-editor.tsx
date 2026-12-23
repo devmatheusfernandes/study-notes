@@ -113,7 +113,6 @@ const STRONG_DEBOUNCE_MS = 200;
 // the text stays editable). Only web/mail protocols — never `javascript:`.
 const LINK_OPTIONS = {
   openOnClick: false,
-  protocols: ["http", "https", "mailto", "tel"],
   HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
 };
 

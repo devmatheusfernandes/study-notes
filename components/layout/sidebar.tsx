@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Drawer } from "vaul";
 import { cn } from "@/lib/utils";
 import { useDevice } from "@/hooks/ui/use-device";
@@ -9,6 +10,29 @@ import { SidebarContent } from "./sidebar-content";
 export function Sidebar() {
   const { isMobile } = useDevice();
   const { mobileOpen, closeMobile, desktopCollapsed, toggleDesktop } = useSidebarStore();
+
+  // The saved collapsed state is read after mount (see sidebar-store.ts); the
+  // width transition only switches on afterwards, so a reload doesn't visibly
+  // slide the menu shut.
+  const [animate, setAnimate] = useState(false);
+  useEffect(() => {
+    void Promise.resolve(useSidebarStore.persist.rehydrate()).then(() =>
+      requestAnimationFrame(() => setAnimate(true))
+    );
+  }, []);
+
+  // The content follows the width with a delay when opening: switching to the
+  // full layout while the column is still narrow made labels, cards and the
+  // chat list jump and truncate for the length of the animation. Closing needs
+  // no delay — the compact layout fits the shrinking column.
+  const [contentCollapsed, setContentCollapsed] = useState(desktopCollapsed);
+  useEffect(() => {
+    const t = setTimeout(
+      () => setContentCollapsed(desktopCollapsed),
+      desktopCollapsed || !animate ? 0 : 200
+    );
+    return () => clearTimeout(t);
+  }, [desktopCollapsed, animate]);
 
   if (isMobile) {
     return (
@@ -28,6 +52,7 @@ export function Sidebar() {
   }
 
   const width = desktopCollapsed ? "w-[76px]" : "w-[232px]";
+  const transition = animate ? "transition-[width] duration-200" : "";
 
   return (
     <>
@@ -35,27 +60,20 @@ export function Sidebar() {
           every ancestor's overflow and on the page's own scroll, and on the
           Bible screen it scrolled away with the content. This spacer holds the
           sidebar's column in the flex row so the content keeps its offset. */}
-      <div aria-hidden data-app-sidebar className={cn("hidden shrink-0 transition-[width] duration-200 md:block", width)} />
+      <div aria-hidden data-app-sidebar className={cn("hidden shrink-0 md:block", transition, width)} />
+      {/* Collapsing is the header button's job only. The whole <aside> used to be
+          a click target, so a stray click in the gaps between items folded the
+          menu (and its title/aria-label fired on every hover). */}
       <aside
         data-app-sidebar
-        // No visible collapse/expand button anymore — the sidebar itself is
-        // the toggle target instead. `e.target === e.currentTarget` only fires
-        // for clicks that land on the aside's own empty space (the gaps
-        // between nav items, the header padding, the bottom spacer), not on
-        // any nav link/button inside SidebarContent, so this never hijacks a
-        // normal navigation click.
-        onClick={(e) => {
-          if (e.target === e.currentTarget) toggleDesktop();
-        }}
-        aria-label={desktopCollapsed ? "Expandir menu" : "Recolher menu"}
-        title={desktopCollapsed ? "Expandir menu" : "Recolher menu"}
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden cursor-pointer flex-col overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-r border-border bg-sidebar pb-5 pt-5 transition-[width] duration-200 md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-r border-border bg-sidebar pb-5 pt-5 md:flex",
+          transition,
           width,
-          desktopCollapsed ? "px-3" : "px-4"
+          contentCollapsed ? "px-3" : "px-4"
         )}
       >
-        <SidebarContent collapsed={desktopCollapsed} onToggleCollapse={toggleDesktop} />
+        <SidebarContent collapsed={contentCollapsed} onToggleCollapse={toggleDesktop} />
       </aside>
     </>
   );

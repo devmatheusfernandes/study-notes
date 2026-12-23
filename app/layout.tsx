@@ -4,6 +4,7 @@ import { SerwistProvider } from "@serwist/turbopack/react";
 import { Toaster } from "@/components/ui/toaster";
 import { ImageViewerHost } from "@/components/ui/image-viewer";
 import { DeviceListener } from "@/components/providers/device-listener";
+import { SwNavigationCache } from "@/components/providers/sw-navigation-cache";
 import { SwUpdateListener } from "@/components/providers/sw-update-listener";
 import { UpdateToast } from "@/components/providers/update-toast";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -103,8 +104,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               every "online" event — DeviceListener already handles reconnection
               gracefully via the offline outbox, so a full reload here would just
               discard in-progress state the outbox was designed to preserve. */}
-          <SerwistProvider swUrl="/serwist/sw.js" reloadOnOnline={false}>
+          <SerwistProvider swUrl="/serwist/sw.js" reloadOnOnline={false} cacheOnNavigation={false}>
             <SwUpdateListener />
+            <SwNavigationCache />
             <UpdateToast />
             {children}
             <Toaster />
