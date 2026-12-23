@@ -147,7 +147,10 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
           // the compositor.
           initial={{ opacity: 0 }}
           animate={{ opacity: isTop ? 1 : 0 }}
-          exit={{ opacity: 0 }}
+          // Leaves at once. A fade-out kept the old panel's full width for its
+          // duration, so when one panel closes as another opens (a text, then a
+          // subject) both sat side by side for a moment.
+          exit={{ opacity: 0, width: 0, transition: { duration: 0 } }}
           transition={{ duration: 0.16, ease: "easeOut" }}
           style={{ width: isTop ? width : 0 }}
           // A collapsed panel is still in the DOM (that's what preserves its
