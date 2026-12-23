@@ -8,7 +8,6 @@ import { RsvpButton } from "@/components/content/rsvp-button";
 import { versesToHtml } from "@/lib/rsvp/verses";
 import { cn } from "@/lib/utils";
 import { mergeHighlightRange } from "@/lib/highlight-merge";
-import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/toaster";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { SidebarToggleButton } from "@/components/layout/sidebar-toggle-button";
@@ -90,6 +89,11 @@ interface BibleTopHeaderProps {
   /** Notes floating beside their highlights — the button only shows where there is a chapter to read. */
   commentsOn?: boolean;
   onToggleComments?: () => void;
+  /** Previous/next chapter — only where there is a chapter to turn from. */
+  onPrevChapter?: () => void;
+  onNextChapter?: () => void;
+  prevDisabled?: boolean;
+  nextDisabled?: boolean;
   /** Text the header's speed-reader button reads (HTML); no button when empty. */
   rsvpHtml?: string | null;
   userEmail?: string;
@@ -118,6 +122,10 @@ function BibleTopHeader({
   onToggleStudy,
   commentsOn,
   onToggleComments,
+  onPrevChapter,
+  onNextChapter,
+  prevDisabled,
+  nextDisabled,
   rsvpHtml,
   userEmail,
   searchQuery,
@@ -143,6 +151,30 @@ function BibleTopHeader({
       )}
       <h1 className="min-w-0 flex-1 truncate font-heading text-lg tracking-tight">{title}</h1>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        {onPrevChapter && onNextChapter && (
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={onPrevChapter}
+              disabled={prevDisabled}
+              aria-label="Capítulo anterior"
+              title="Capítulo anterior"
+              className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onNextChapter}
+              disabled={nextDisabled}
+              aria-label="Próximo capítulo"
+              title="Próximo capítulo"
+              className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+        )}
         <BibleSearchInput
           value={searchQuery}
           onChange={onSearchQueryChange}
@@ -1066,6 +1098,10 @@ function BibleReaderContent({
           onToggleStudy={() => setStudyOpen((v) => !v)}
           commentsOn={showComments}
           onToggleComments={() => setShowComments(!showComments)}
+          onPrevChapter={() => void goToPrevChapter()}
+          onNextChapter={goToNextChapter}
+          prevDisabled={isFirstChapter}
+          nextDisabled={isLastChapter}
           userEmail={userEmail}
           {...searchHeaderProps}
         />
@@ -1108,24 +1144,6 @@ function BibleReaderContent({
               commentLabel={(verse) => `${currentBook?.book ?? ""} ${chapter}:${verse}`.trim()}
             />
           )}
-        </div>
-
-        <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-border bg-background/85 px-4 py-3 backdrop-blur-md sm:px-6">
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<ChevronLeft />}
-            disabled={isFirstChapter}
-            onClick={() => void goToPrevChapter()}
-          >
-            Anterior
-          </Button>
-          <span className="font-mono text-[10.5px] text-muted-foreground">
-            {currentBook?.book} {chapter}
-          </span>
-          <Button variant="ghost" size="sm" rightIcon={<ChevronRight />} disabled={isLastChapter} onClick={goToNextChapter}>
-            Próximo
-          </Button>
         </div>
       </div>
 

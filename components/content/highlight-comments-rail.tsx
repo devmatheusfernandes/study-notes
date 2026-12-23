@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
@@ -229,6 +228,25 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
     return placed;
   }, [sides, withNotes, anchors, heights, previews, openId]);
 
+  // A card opened near the end of the chapter reaches past the last line of text.
+  // Absolutely-positioned, it would be clipped by the scroll area (or sit under the
+  // sticky bar), so the text column grows to hold the lowest card.
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    let bottom = 0;
+    for (const p of placements) {
+      const id = p.highlight.note!.id;
+      const isOpen = openId === id;
+      const h = heights[`${id}:${p.density}${isOpen ? ":open" : ""}`] ?? estimateHeight(p.density, (previews.get(id)?.images.length ?? 0) > 0);
+      bottom = Math.max(bottom, p.y + h);
+    }
+    wrapper.style.minHeight = bottom > 0 ? `${Math.ceil(bottom + 24)}px` : "";
+    return () => {
+      wrapper.style.minHeight = "";
+    };
+  }, [placements, heights, openId, previews, wrapperRef]);
+
   const reportHeight = useCallback((key: string, height: number) => {
     setHeights((prev) => (prev[key] === height ? prev : { ...prev, [key]: height }));
   }, []);
@@ -327,8 +345,8 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
     if (!container) return;
     const marks = container.querySelectorAll<HTMLElement>(`mark[data-jwlibrary-note-id="${CSS.escape(note.id)}"]`);
     marks.forEach((mark) => {
-      mark.style.boxShadow = on ? "0 0 0 2px var(--ring)" : "";
-      mark.style.filter = on ? "saturate(1.4) brightness(0.94)" : "";
+      // Same colour, just stronger — no outline.
+      mark.style.filter = on ? "saturate(2.2) brightness(0.85) contrast(1.1)" : "";
     });
     if (marks.length === 0) {
       // No highlight of its own: tint just the words the note was made on.
@@ -358,7 +376,12 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
           : "opacity-90 shadow-[0_4px_14px_var(--shadow)] hover:opacity-100 hover:shadow-[0_8px_22px_var(--shadow)] focus-within:opacity-100"
       )}
     >
-      <button type="button" onClick={onToggle} aria-expanded={open} className="block w-full overflow-hidden rounded-2xl text-left">
+      <button
+        type="button"
+        onClick={onToggle}
+        onDoubleClick={onEdit}
+        aria-expanded={open}
+        title="Clique para abrir ou fechar · duplo clique para editar" className="block w-full overflow-hidden rounded-2xl text-left">
         {mini ? (
           <span className="flex items-center gap-2 p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- the app's own authenticated image route */}
@@ -420,14 +443,6 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
               ))}
             </span>
           )}
-          <button
-            type="button"
-            onClick={onEdit}
-            className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-1 font-mono text-[10.5px] text-accent transition-colors hover:bg-accent/10"
-          >
-            <Pencil className="size-3" />
-            Editar
-          </button>
         </div>
       )}
     </div>
