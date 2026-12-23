@@ -322,7 +322,7 @@ export function JwlibraryNoteEditorVault({
     if (!open || !locationReady) return;
     if (!title.trim() && !content.trim()) return;
     // The prefilled title alone doesn't create a note — opening and closing must leave nothing behind.
-    if (!createdId && title === defaultTitle && !content.replace(/<[^>]*>/g, "").trim()) return;
+    if (!createdId && title === defaultTitle && !/<img\b/i.test(content) && !content.replace(/<[^>]*>/g, "").trim()) return;
 
     pendingSaveTimerRef.current = setTimeout(() => {
       pendingSaveTimerRef.current = null;
@@ -454,7 +454,7 @@ export function JwlibraryNoteEditorVault({
                   content={content}
                   onChange={setContent}
                   placeholder="Escreva sua nota…"
-                  className="[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-2xl [&_.ProseMirror>img:first-child]:object-cover"
+                  className="[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-md [&_.ProseMirror>img:first-child]:object-cover"
                 />
               </>
             ) : (

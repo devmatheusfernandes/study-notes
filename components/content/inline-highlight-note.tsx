@@ -64,7 +64,8 @@ export function InlineHighlightNote({
         onSaved({ id: idRef.current, ...next });
         return;
       }
-      const hasText = next.content.replace(/<[^>]*>/g, "").trim() !== "";
+      // An image alone is a note too (no text needed).
+      const hasText = /<img\b/i.test(next.content) || next.content.replace(/<[^>]*>/g, "").trim() !== "";
       // The prefilled title alone isn't a note — only an edited title or some text is.
       if (!createInput || (!hasText && (!next.title.trim() || next.title === defaultTitle))) return;
       const { noteId, userMarkId } = queueCreateNote({ ...createInput(), ...next });
@@ -111,7 +112,7 @@ export function InlineHighlightNote({
           "text-[13.5px] [&_.ProseMirror]:text-[13.5px]",
           plain ? "[&_.ProseMirror]:min-h-12" : "[&_.ProseMirror]:min-h-40",
           // One image is the note's cover: first in the text, edge to edge, rounded.
-          "[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-2xl [&_.ProseMirror>img:first-child]:object-cover"
+          "[&_.ProseMirror>img:first-child]:mb-3 [&_.ProseMirror>img:first-child]:mt-0 [&_.ProseMirror>img:first-child]:max-h-48 [&_.ProseMirror>img:first-child]:w-full [&_.ProseMirror>img:first-child]:rounded-md [&_.ProseMirror>img:first-child]:object-cover"
         )}
       />
     </div>

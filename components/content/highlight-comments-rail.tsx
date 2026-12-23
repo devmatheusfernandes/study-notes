@@ -370,7 +370,7 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
       onMouseEnter={() => setTextHover(true)}
       onMouseLeave={() => setTextHover(false)}
       className={cn(
-        "pointer-events-auto absolute rounded-2xl border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
+        "pointer-events-auto absolute rounded-md border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
         open
           ? "z-10 opacity-100 shadow-[0_14px_36px_var(--shadow)]"
           : "opacity-90 shadow-[0_4px_14px_var(--shadow)] hover:opacity-100 hover:shadow-[0_8px_22px_var(--shadow)] focus-within:opacity-100"
@@ -381,11 +381,11 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
         onClick={onToggle}
         onDoubleClick={onEdit}
         aria-expanded={open}
-        title="Clique para abrir ou fechar · duplo clique para editar" className="block w-full overflow-hidden rounded-2xl text-left">
+        title="Clique para abrir ou fechar · duplo clique para editar" className="block w-full overflow-hidden rounded-md text-left">
         {mini ? (
           <span className="flex items-center gap-2 p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- the app's own authenticated image route */}
-            {cover && <img src={cover} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
+            {cover && <img src={cover} alt="" className="size-9 shrink-0 rounded-sm object-cover" />}
             <span className="line-clamp-2 min-w-0 flex-1 text-[11.5px] leading-snug">{note.title || preview.text}</span>
           </span>
         ) : (
@@ -439,7 +439,7 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
             <span data-zoomable-images className="flex flex-wrap gap-1.5">
               {preview.images.slice(1).map((src) => (
                 // eslint-disable-next-line @next/next/no-img-element -- the app's own authenticated image route
-                <img key={src} src={src} alt="" className="size-16 rounded-lg bg-foreground/5 object-cover" />
+                <img key={src} src={src} alt="" className="size-16 rounded-sm bg-foreground/5 object-cover" />
               ))}
             </span>
           )}
