@@ -257,7 +257,7 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
     <div aria-label="Notas dos destaques" data-verse-ui className="pointer-events-none absolute inset-0 hidden sm:block">
       {/* The threads, one layer under the cards: from a card out to the end (or start) of the line it belongs to. */}
       <svg aria-hidden width={width} height="1" className="pointer-events-none absolute left-0 top-0 overflow-visible">
-        {placements.map((placement) => {
+        {placements.map((placement, index) => {
           const note = placement.highlight.note!;
           const color =
             placement.highlight.colorIndex !== null
@@ -271,7 +271,11 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
           const turnX = side === "right" ? width + turn : -turn;
           const endX = side === "right" ? anchor.right + 3 : anchor.left - 3;
           return (
-            <g key={note.id} style={{ transition: "stroke-opacity 150ms, stroke-width 150ms" }}>
+            <g
+              key={note.id}
+              className="comment-thread-in"
+              style={{ transition: "stroke-opacity 150ms, stroke-width 150ms", animationDelay: `${Math.min(index, 8) * 60 + 120}ms` }}
+            >
               <path
                 d={`M${startX},${y + 14} H${turnX} V${anchor.mid} H${endX}`}
                 fill="none"
@@ -284,11 +288,12 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
           );
         })}
       </svg>
-      {placements.map((placement) => {
+      {placements.map((placement, index) => {
         const note = placement.highlight.note!;
         return (
           <NoteCard
             key={note.id}
+            index={index}
             placement={placement}
             preview={previews.get(note.id)!}
             label={labelFor(placement.highlight.verse)}
@@ -314,10 +319,12 @@ interface NoteCardProps {
   onEdit: () => void;
   onHeight: (key: string, height: number) => void;
   onHover: (on: boolean) => void;
+  /** Position in the stack — staggers the entrance. */
+  index: number;
   containerRef: RefObject<HTMLElement | null>;
 }
 
-function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight, onHover, containerRef }: NoteCardProps) {
+function NoteCard({ index, placement, preview, label, open, onToggle, onEdit, onHeight, onHover, containerRef }: NoteCardProps) {
   const { highlight, side, y, density } = placement;
   const note = highlight.note!;
   const ref = useRef<HTMLDivElement>(null);
@@ -366,11 +373,11 @@ function NoteCard({ placement, preview, label, open, onToggle, onEdit, onHeight,
   return (
     <div
       ref={ref}
-      style={{ top: y, ...(side === "right" ? { left: `calc(100% + ${GAP}px)` } : { right: `calc(100% + ${GAP}px)` }), width: CARD_WIDTH }}
+      style={{ top: y, animationDelay: `${Math.min(index, 8) * 60}ms`, ...(side === "right" ? { left: `calc(100% + ${GAP}px)` } : { right: `calc(100% + ${GAP}px)` }), width: CARD_WIDTH }}
       onMouseEnter={() => setTextHover(true)}
       onMouseLeave={() => setTextHover(false)}
       className={cn(
-        "pointer-events-auto absolute rounded-md border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
+        "comment-card-in pointer-events-auto absolute rounded-md border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
         open
           ? "z-10 opacity-100 shadow-[0_14px_36px_var(--shadow)]"
           : "opacity-90 shadow-[0_4px_14px_var(--shadow)] hover:opacity-100 hover:shadow-[0_8px_22px_var(--shadow)] focus-within:opacity-100"
