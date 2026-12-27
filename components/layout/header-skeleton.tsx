@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export function HeaderSkeleton({ variant }: { variant: "search" | "title" }) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:gap-3 sm:px-6">
+    <header data-header-search={variant === "search" ? "" : undefined} className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:gap-3 sm:px-6">
       <Skeleton className="size-8 shrink-0 rounded-full" />
 
       {variant === "search" ? (

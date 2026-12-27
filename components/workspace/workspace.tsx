@@ -9,9 +9,13 @@ import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store"
 import { useNoteDockStore } from "@/lib/store/note-dock-store";
 import { useChatDockStore } from "@/lib/store/chat-dock-store";
 import { useWorkspaceStore, type WorkspacePane, type WorkspaceTab } from "@/lib/store/workspace-store";
-import { cleanDocumentTitle, describeHref, isTabRoute, type TabKind } from "@/lib/workspace/hrefs";
+import { cleanDocumentTitle, describeHref, isTabRoute, pathOf, type TabKind } from "@/lib/workspace/hrefs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { HeaderSearchInput } from "@/components/layout/header-search-input";
+import { HistoryVaultButton } from "@/components/layout/history-vault-button";
+import { useSearchStore } from "@/lib/store/search-store";
+import { ShellUserMenu } from "./shell-user-menu";
 import { cn } from "@/lib/utils";
 import { useMaxColumns } from "./use-shell-mode";
 import { TabLayoutPopover, type PopoverState } from "./tab-layout-popover";
@@ -20,6 +24,14 @@ import { TabLayoutPopover, type PopoverState } from "./tab-layout-popover";
 const MAX_LIVE_FRAMES = 8;
 /** The shell's own URL once it has handed its address to a tab, so a reload doesn't reopen what was closed. */
 const PARKED_PATH = "/workspace";
+
+/** Pages whose header is a search box: the workspace shows it in the tab bar instead. */
+const SEARCH_PLACEHOLDERS: Record<string, string> = {
+  "/notes": "Buscar em suas notas…",
+  "/archived": "Buscar em arquivados…",
+  "/trash": "Buscar na lixeira…",
+  "/jwlibrary": "Buscar em suas notas de estudo pessoal…",
+};
 
 const KIND_ICON: Record<TabKind, typeof FileText> = {
   root: Folder,
@@ -191,6 +203,35 @@ export function Workspace() {
     [sources]
   );
 
+  // The search box in the bar drives the page in the focused column (lists only). Each tab
+  // keeps its own query; the box shows the focused tab's and forwards what is typed to its frame.
+  const focused = groups.find((g) => g.active) ?? groups[0];
+  const focusedTab = focused?.tabs.find((t) => t.id === focused.activeId);
+  const searchPath = focusedTab ? pathOf(focusedTab.href) : null;
+  const searchTabId = focusedTab && searchPath && SEARCH_PLACEHOLDERS[searchPath] ? focusedTab.id : null;
+  const searchPlaceholder = searchPath ? (SEARCH_PLACEHOLDERS[searchPath] ?? null) : null;
+  const searchMemory = useRef(new Map<string, { query: string; selectedTagIds: string[] }>());
+  const searchTabRef = useRef<string | null>(null);
+  const restoringSearch = useRef(false);
+  useEffect(() => {
+    searchTabRef.current = searchTabId;
+    if (!searchTabId) return;
+    restoringSearch.current = true;
+    useSearchStore.setState(searchMemory.current.get(searchTabId) ?? { query: "", selectedTagIds: [] });
+    restoringSearch.current = false;
+  }, [searchTabId]);
+  useEffect(
+    () =>
+      useSearchStore.subscribe((state) => {
+        const id = searchTabRef.current;
+        if (restoringSearch.current || !id) return;
+        const value = { query: state.query, selectedTagIds: state.selectedTagIds };
+        searchMemory.current.set(id, value);
+        frames.current.get(id)?.contentWindow?.postMessage({ type: "workspace:search", ...value }, window.location.origin);
+      }),
+    []
+  );
+
   const startDrag = (index: number, event: React.PointerEvent) => {
     event.preventDefault();
     const host = (event.currentTarget as HTMLElement).parentElement!;
@@ -242,6 +283,8 @@ export function Workspace() {
           onTabLeave={closePopoverSoon}
           onCloseNow={closePopoverNow}
           max={max}
+          isLastColumn={index === groups.length - 1}
+          searchPlaceholder={group.active ? searchPlaceholder : null}
         />
       ))}
       <TabLayoutPopover
@@ -284,9 +327,14 @@ function PaneColumn({
   onTabLeave,
   onCloseNow,
   max,
+  isLastColumn,
+  searchPlaceholder,
 }: {
   group: Group;
   index: number;
+  isLastColumn: boolean;
+  /** Set on the focused column when its page is a searchable list: the search box shown in the bar. */
+  searchPlaceholder: string | null;
   live: Set<string>;
   loaded: Set<string>;
   describe: (tab: WorkspaceTab) => { title: string; kind: TabKind };
@@ -318,81 +366,93 @@ function PaneColumn({
         onPointerDownCapture={() => store().focusPane(pane.id)}
         className="flex min-w-0 flex-1 basis-0 flex-col bg-background"
       >
+        {/* One row: the tabs, then (for the focused column) the search of the page in front, then the
+            account — the pages' own headers hide those in a tab (see globals.css, `data-framed`). */}
         <div
-          role="tablist"
           className={cn(
-            "flex h-10 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border bg-surface px-1.5 no-scrollbar",
+            "flex h-14 shrink-0 items-stretch gap-2 border-b border-border bg-surface pr-2 pl-1.5",
             active && "shadow-[inset_0_-2px_0_var(--primary)]"
           )}
         >
-          {tabs.map((tab) => {
-            const { title, kind } = describe(tab);
-            const Icon = KIND_ICON[kind];
-            const selected = tab.id === activeId;
-            return (
-              <div
-                key={tab.id}
-                role="tab"
-                aria-selected={selected}
-                tabIndex={0}
-                onClick={() => {
-                  onCloseNow();
-                  store().activate(tab.id);
-                }}
-                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && store().activate(tab.id)}
-                onMouseDown={(e) => e.button === 1 && (e.preventDefault(), store().close(tab.id))}
-                onMouseEnter={(e) => enter(tab, e.currentTarget)}
-                onMouseLeave={onTabLeave}
-                className={cn(
-                  "group flex h-8 max-w-[11.5rem] min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-[10px] pr-1.5 pl-2.5 text-[12.5px] transition-colors",
-                  selected ? "bg-background text-foreground" : "text-muted-foreground hover:bg-secondary"
-                )}
-              >
-                <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{title}</span>
-                <button
-                  type="button"
-                  aria-label={`Fechar ${title}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    store().close(tab.id);
+          <div role="tablist" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto no-scrollbar">
+            {tabs.map((tab) => {
+              const { title, kind } = describe(tab);
+              const Icon = KIND_ICON[kind];
+              const selected = tab.id === activeId;
+              return (
+                <div
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={0}
+                  onClick={() => {
+                    onCloseNow();
+                    store().activate(tab.id);
                   }}
-                  className="flex size-[18px] shrink-0 items-center justify-center rounded-md opacity-60 transition hover:bg-foreground/10 hover:opacity-100"
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && store().activate(tab.id)}
+                  onMouseDown={(e) => e.button === 1 && (e.preventDefault(), store().close(tab.id))}
+                  onMouseEnter={(e) => enter(tab, e.currentTarget)}
+                  onMouseLeave={onTabLeave}
+                  className={cn(
+                    "group flex h-9 max-w-[12rem] min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-xl pr-1.5 pl-3 text-[13px] transition-colors",
+                    selected
+                      ? cn("font-medium text-primary-foreground", active ? "bg-primary" : "bg-primary/70")
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  )}
                 >
-                  <X className="size-3" />
-                </button>
+                  <Icon className="size-3.5 shrink-0" />
+                  <span className="truncate">{title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Fechar ${title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      store().close(tab.id);
+                    }}
+                    className={cn(
+                      "flex size-[18px] shrink-0 items-center justify-center rounded-md transition",
+                      selected ? "opacity-80 hover:bg-primary-foreground/20 hover:opacity-100" : "opacity-60 hover:bg-foreground/10 hover:opacity-100"
+                    )}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              );
+            })}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Nova aba"
+              title="Nova aba — abre a pasta raiz"
+              className="mb-1 size-7 shrink-0"
+              onClick={() => store().open("/notes", { newTab: true, max })}
+            >
+              <Plus className="size-4" />
+            </Button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {searchPlaceholder && (
+              <div className="flex w-56 min-w-0 shrink">
+                <HeaderSearchInput placeholder={searchPlaceholder} />
               </div>
-            );
-          })}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Nova aba"
-            title="Nova aba — abre a pasta raiz"
-            className="mb-0.5 size-7 shrink-0"
-            onClick={() => store().open("/notes", { newTab: true, max })}
-          >
-            <Plus className="size-4" />
-          </Button>
+            )}
+            {isLastColumn && (
+              <>
+                <HistoryVaultButton className="inline-flex" />
+                <ShellUserMenu />
+              </>
+            )}
+          </div>
         </div>
 
         <div className="relative min-h-0 flex-1">
           {tabs.map((tab) => {
             const isActive = tab.id === activeId;
-            const isLive = live.has(tab.id) || isActive;
-            if (!isLive) return null;
+            if (!(live.has(tab.id) || isActive)) return null;
             return (
-              <div key={`${tab.id}:${tab.navKey}`} className={cn("absolute inset-0", !isActive && "hidden")}>
-                <iframe
-                  ref={(el) => {
-                    if (el) frames.current.set(tab.id, el);
-                    else frames.current.delete(tab.id);
-                  }}
-                  src={tab.src}
-                  title={describe(tab).title}
-                  className="size-full border-0"
-                />
+              <div key={tab.id} className={cn("absolute inset-0", !isActive && "hidden")}>
+                <TabFrame tab={tab} title={describe(tab).title} frames={frames} />
                 {!loaded.has(tab.id) && <FrameSkeleton />}
               </div>
             );
@@ -400,6 +460,34 @@ function PaneColumn({
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * One tab's page. The address it loads is read once, when the frame mounts (the tab's
+ * current `href`, so a frame rebuilt after a move or an unload comes back where the
+ * page was); the page navigating on its own never changes the `src`, which would reload it.
+ */
+function TabFrame({
+  tab,
+  title,
+  frames,
+}: {
+  tab: WorkspaceTab;
+  title: string;
+  frames: React.MutableRefObject<Map<string, HTMLIFrameElement>>;
+}) {
+  const [src] = useState(tab.href);
+  return (
+    <iframe
+      ref={(el) => {
+        if (el) frames.current.set(tab.id, el);
+        else frames.current.delete(tab.id);
+      }}
+      src={src}
+      title={title}
+      className="size-full border-0"
+    />
   );
 }
 

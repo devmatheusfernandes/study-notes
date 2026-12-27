@@ -144,6 +144,7 @@ export function HistoryVaultButton({ className }: { className?: string }) {
         variant="ghost"
         size="icon"
         aria-label="Histórico"
+        data-account-control=""
         className={cn("hidden sm:inline-flex", className)}
         onClick={() => setOpen(true)}
       >
