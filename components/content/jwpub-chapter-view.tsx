@@ -178,6 +178,7 @@ export function JwpubChapterView({
     container.addEventListener("click", handleClick);
     return () => container.removeEventListener("click", handleClick);
   }, [
+    html,
     onFootnote,
     onBibleRef,
     onPublicationRef,
@@ -193,6 +194,8 @@ export function JwpubChapterView({
   // Copying text that contains citations puts them on the clipboard in a form
   // the note editor can turn back into clickable references (see
   // lib/notes/jwpub-paste.ts). A selection with no citation copies normally.
+  // `html` is a dependency because the container below is keyed on it: another
+  // chapter is a new element, which needs the listener again.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -209,7 +212,7 @@ export function JwpubChapterView({
     }
     container.addEventListener("copy", handleCopy);
     return () => container.removeEventListener("copy", handleCopy);
-  }, [publicationId, noteId]);
+  }, [html, publicationId, noteId]);
 
   // Upgrades resolved pubrefs to look clickable (accent + underline), same
   // treatment as footnotes/bible refs — done imperatively post-render, like
