@@ -379,11 +379,11 @@ function PaneColumn({
             The underline is the bar's own border, so a hovered tab can't paint over it. */}
         <div
           className={cn(
-            "flex h-9 shrink-0 items-stretch gap-1 border-b-2 bg-surface pr-1.5",
+            "flex h-9 shrink-0 items-stretch gap-1 border-b-2 bg-surface px-1",
             active ? "border-primary" : "border-border"
           )}
         >
-          <div role="tablist" className="flex min-w-0 flex-1 items-stretch gap-px overflow-x-auto no-scrollbar">
+          <div role="tablist" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto no-scrollbar">
             {tabs.map((tab) => {
               const { title, kind } = describe(tab);
               const Icon = KIND_ICON[kind];
@@ -403,7 +403,7 @@ function PaneColumn({
                   onMouseEnter={(e) => enter(tab, e.currentTarget)}
                   onMouseLeave={onTabLeave}
                   className={cn(
-                    "group flex h-full max-w-[10rem] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-t-[5px] pr-1 pl-2 text-xs transition-colors",
+                    "group flex h-[26px] max-w-[10rem] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-t-[5px] pr-1 pl-2 text-xs transition-colors",
                     selected
                       ? cn("font-medium text-primary-foreground", active ? "bg-primary" : "bg-primary/70")
                       : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -434,7 +434,7 @@ function PaneColumn({
               size="icon"
               aria-label="Nova aba"
               title="Nova aba — abre a pasta raiz"
-              className="my-auto ml-0.5 size-6 shrink-0 rounded-[5px]"
+              className="mb-0.5 ml-0.5 size-[22px] shrink-0 rounded-[5px]"
               onClick={() => store().open("/notes", { newTab: true, max })}
             >
               <Plus className="size-3.5" />
