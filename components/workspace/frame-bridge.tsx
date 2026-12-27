@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { postToShell } from "@/lib/store/frame-utils";
 import { cleanDocumentTitle } from "@/lib/workspace/hrefs";
-import { useSearchStore } from "@/lib/store/search-store";
 
 /**
  * Lives inside a workspace tab (an iframe of the app) and keeps the shell around
@@ -22,17 +21,7 @@ export function FrameBridge() {
     postToShell({ type: "workspace:ready" });
     const onPointerDown = () => postToShell({ type: "workspace:focus" });
     window.addEventListener("pointerdown", onPointerDown, true);
-    // The search box sits in the workspace's tab bar; what is typed there arrives here.
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; query?: string; selectedTagIds?: string[] } | null;
-      if (event.origin !== window.location.origin || event.source !== window.parent || data?.type !== "workspace:search") return;
-      useSearchStore.setState({ query: data.query ?? "", selectedTagIds: data.selectedTagIds ?? [] });
-    };
-    window.addEventListener("message", onMessage);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("message", onMessage);
-    };
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
   }, []);
 
   useEffect(() => {

@@ -15,6 +15,10 @@ export interface WorkspaceTab {
   id: string;
   /** Where the tab's page is now (it changes as the user navigates inside it). */
   href: string;
+  /** What the iframe was loaded with. Only an explicit navigation changes it — changing `src` would reload the page. */
+  src: string;
+  /** Bumped by an explicit navigation, to remount the frame on the new `src`. */
+  navKey: number;
   /** What the page called itself last time it reported. */
   reportedTitle?: string;
   /** When the tab was last brought forward — decides which frames stay loaded. */
@@ -68,7 +72,7 @@ function tidy(panes: WorkspacePane[]): WorkspacePane[] {
 }
 
 function newTab(href: string): WorkspaceTab {
-  return { id: uid("t"), href, touchedAt: Date.now() };
+  return { id: uid("t"), href, src: href, navKey: 0, touchedAt: Date.now() };
 }
 
 /** `tab`, marked as just used. */

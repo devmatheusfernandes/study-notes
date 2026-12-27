@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { PanelLeftClose, PanelLeftOpen, Settings, Trash2 } from "lucide-react";
+import { Book, BookText, FileText, PanelLeftClose, PanelLeftOpen, PanelRight, Settings, Trash2 } from "lucide-react";
+import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
+import { useNoteDockStore } from "@/lib/store/note-dock-store";
+import { useHiddenNoteIds } from "@/lib/lock/use-hidden-ids";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SIDEBAR_NAV_ITEMS } from "./sidebar-nav-items";
@@ -75,6 +78,74 @@ function NavLink({
       <TooltipTrigger render={link} />
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+const RECENT_ICON = { note: FileText, publication: BookText, bible: Book } as const;
+
+/** The last three notes, publications or Bible chapters opened — the history list, always at hand. */
+function RecentOpened({ onNavigate }: { onNavigate?: () => void }) {
+  const entries = useNavigationHistoryStore((s) => s.entries);
+  const hidden = useHiddenNoteIds();
+  const dock = useNoteDockStore((s) => s.dock);
+  const dockedId = useNoteDockStore((s) => s.item?.id);
+  const pathname = useCurrentPathname();
+  const isMobile = useIsMobile();
+  // One entry on phones — three pushed the trash and settings links off screen.
+  const recent = entries.filter((e) => !hidden.has(e.id)).slice(0, isMobile ? 1 : 3);
+  if (recent.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="px-1 font-mono text-[9.5px] font-medium tracking-[0.09em] text-muted-foreground">
+        ABERTOS RECENTEMENTE
+      </span>
+      <div className="flex flex-col gap-0.5">
+        {recent.map((entry) => {
+          const Icon = RECENT_ICON[entry.type];
+          const current = pathname === entry.href.split("?")[0];
+          return (
+            <div
+              key={entry.id}
+              className={cn(
+                "group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-foreground/[0.07]",
+                dockedId === entry.id && "bg-primary/[0.12]"
+              )}
+            >
+              <Link href={entry.href} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground transition-colors group-hover:text-accent">
+                  <Icon className="size-3.5" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={cn(
+                      "truncate text-[13px] font-medium text-foreground transition-colors group-hover:text-accent",
+                      current && "text-accent"
+                    )}
+                  >
+                    {entry.title}
+                  </span>
+                  <span className="truncate text-[11px] text-muted-foreground">
+                    {entry.subtitle ?? (entry.type === "note" ? "Nota" : entry.type === "publication" ? "Publicação" : "Bíblia")}
+                  </span>
+                </span>
+              </Link>
+              {entry.type !== "bible" && (
+                <button
+                  type="button"
+                  aria-label="Abrir na lateral"
+                  title="Abrir na lateral"
+                  onClick={() => dock({ id: entry.id, title: entry.title, href: entry.href })}
+                  className="hidden shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-all hover:text-accent group-hover:opacity-100 focus-visible:opacity-100 lg:inline-flex"
+                >
+                  <PanelRight className="size-4" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -154,6 +225,7 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
           </div>
         )}
 
+        {!collapsed && <RecentOpened onNavigate={onNavigate} />}
 
         <div className="mt-auto flex flex-col gap-3">
           {!collapsed && <SyncStatusCard isOnline={isOnline} pendingCount={pendingCount} />}
