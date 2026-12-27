@@ -26,6 +26,28 @@ import {
 import { InlineHighlightNote, selectionTitle } from "./inline-highlight-note";
 import type { EditableJwlibraryNote } from "./jwlibrary-note-editor-vault";
 
+/**
+ * The user's tag list, kept between cards: every open of a highlight used to wait on a round trip
+ * (and Server Actions run one at a time, behind whatever else the page had queued) before it could
+ * show or suggest a tag. A card now starts from the last list and refreshes it in the background.
+ */
+let tagsCache: JwlibraryTagView[] | null = null;
+let warming = false;
+
+/** Fetches the tag list ahead of time (readers call it on mount) so the first card already has it. */
+export function warmJwlibraryTags() {
+  if (tagsCache || warming) return;
+  warming = true;
+  void listOwnJwlibraryTags()
+    .then((r) => {
+      if (r.tags && !tagsCache) tagsCache = r.tags;
+    })
+    .catch(() => {})
+    .finally(() => {
+      warming = false;
+    });
+}
+
 /** Where a note written on a note-less highlight is anchored — what the editor needs to create it. */
 export type HighlightNoteAnchor = Pick<CreateJwlibraryNoteInput, "blockType" | "blockIdentifier" | "location">;
 
@@ -69,17 +91,42 @@ export function JwlibraryHighlightDetail({
   const [focused, setFocused] = useState(false);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
-  const [allTags, setAllTags] = useState<JwlibraryTagView[]>([]);
+  const [allTags, setAllTags] = useState<JwlibraryTagView[]>(() => tagsCache ?? []);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const cardRef = useRef<HTMLDivElement>(null);
 
+  // Tags picked before the note exists (it is created ~600ms after the first keystroke) wait here.
+  const queuedTagIds = useRef<string[]>([]);
+
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([listOwnJwlibraryTags(), noteId ? getJwlibraryNoteTagIds(noteId) : Promise.resolve({ tagIds: [] })])
-      .then(([all, mine]) => {
-        if (cancelled) return;
-        setAllTags(all.tags ?? []);
-        setTagIds(mine.tagIds ?? []);
+    void listOwnJwlibraryTags()
+      .then((all) => {
+        if (cancelled || !all.tags) return;
+        setAllTags((prev) => [...all.tags!, ...prev.filter((t) => t.id.startsWith("tmp-"))]);
+      })
+      .catch(() => {
+        // Offline: the cached list (if any) stays.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    tagsCache = allTags.filter((t) => !t.id.startsWith("tmp-"));
+  }, [allTags]);
+
+  // The note's own tags, only for a note that already existed when the card opened. One created
+  // here starts with none, and asking would just overwrite what the user has picked meanwhile.
+  const openedNoteId = useRef(note?.id ?? null);
+  useEffect(() => {
+    const id = openedNoteId.current;
+    if (!id) return;
+    let cancelled = false;
+    void getJwlibraryNoteTagIds(id)
+      .then((mine) => {
+        if (cancelled || !mine.tagIds) return;
+        setTagIds((prev) => [...new Set([...prev, ...mine.tagIds!])]);
       })
       .catch(() => {
         // Offline: the note shows without its tags.
@@ -87,6 +134,20 @@ export function JwlibraryHighlightDetail({
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // The note now exists: write the tags picked while it didn't.
+  useEffect(() => {
+    if (!noteId || queuedTagIds.current.length === 0) return;
+    const ids = queuedTagIds.current;
+    queuedTagIds.current = [];
+    for (const id of ids) {
+      void addTagToJwlibraryNote(noteId, id).then((result) => {
+        if (!result.error) return;
+        setTagIds((prev) => prev.filter((t) => t !== id));
+        notify.error(result.error);
+      });
+    }
   }, [noteId]);
 
   // Leaving the card ends editing and drops whatever is in the tag field: it is as often a search as a
@@ -116,6 +177,22 @@ export function JwlibraryHighlightDetail({
 
   const editing = focused;
   const hex = colorIndex != null ? JWLIBRARY_HIGHLIGHT_COLORS[colorIndex]?.hex : undefined;
+  // In a Vault (marked `data-tint-host`) the whole sheet takes the highlight's colour and the card
+  // dissolves into it, so the two are the same shade; side panels and windows keep their own colour.
+  useEffect(() => {
+    if (!hex) return;
+    const card = cardRef.current;
+    const host = card?.closest<HTMLElement>("[data-tint-host]");
+    if (!card || !host) return;
+    const base = getComputedStyle(host).backgroundColor;
+    host.style.backgroundColor = `color-mix(in srgb, ${hex} 16%, ${base})`;
+    card.style.backgroundColor = "transparent";
+    return () => {
+      host.style.backgroundColor = "";
+      card.style.backgroundColor = "";
+    };
+  }, [hex]);
+
   const noteTags = allTags.filter((t) => tagIds.includes(t.id));
   const typed = query.trim().toLowerCase();
   const suggestions = allTags.filter(
@@ -123,38 +200,54 @@ export function JwlibraryHighlightDetail({
   );
   const exact = allTags.find((t) => (t.name ?? "").toLowerCase() === typed);
 
-  async function addTag(tag: JwlibraryTagView) {
-    if (!noteId) return;
-    setTagIds((prev) => [...prev, tag.id]);
-    const result = await addTagToJwlibraryNote(noteId, tag.id);
+  /** Saves a tag on the note — or, if the note isn't created yet, remembers it for when it is. */
+  async function persistTag(tagId: string) {
+    if (!noteId) {
+      queuedTagIds.current.push(tagId);
+      return;
+    }
+    const result = await addTagToJwlibraryNote(noteId, tagId);
     if (result.error) {
-      setTagIds((prev) => prev.filter((id) => id !== tag.id));
+      setTagIds((prev) => prev.filter((id) => id !== tagId));
       notify.error(result.error);
     }
   }
 
-  /** Enter in the tag field: an existing tag by that name, else a new one. */
+  /** The chip shows at once; the write follows. */
+  async function addTag(tag: JwlibraryTagView) {
+    setTagIds((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
+    await persistTag(tag.id);
+  }
+
+  /** Enter in the tag field: an existing tag by that name, else a new one (shown at once, created behind it). */
   async function submitTag() {
     const name = query.trim();
-    if (!name || !noteId) return;
+    if (!name) return;
     setQuery("");
     if (exact) {
       if (!tagIds.includes(exact.id)) await addTag(exact);
       return;
     }
+    const temp: JwlibraryTagView = { id: `tmp-${crypto.randomUUID()}`, tagType: 1, name };
+    setAllTags((prev) => [...prev, temp]);
+    setTagIds((prev) => [...prev, temp.id]);
     const created = await createJwlibraryTag(name);
     if (!created.id) {
+      setAllTags((prev) => prev.filter((t) => t.id !== temp.id));
+      setTagIds((prev) => prev.filter((id) => id !== temp.id));
       notify.error(created.error ?? "Não foi possível criar a etiqueta.");
       return;
     }
-    const tag: JwlibraryTagView = { id: created.id, tagType: 1, name };
-    setAllTags((prev) => [...prev, tag]);
-    await addTag(tag);
+    const real: JwlibraryTagView = { id: created.id, tagType: 1, name };
+    setAllTags((prev) => prev.map((t) => (t.id === temp.id ? real : t)));
+    setTagIds((prev) => prev.map((id) => (id === temp.id ? real.id : id)));
+    await persistTag(real.id);
   }
 
   async function removeTag(tag: JwlibraryTagView) {
-    if (!noteId) return;
     setTagIds((prev) => prev.filter((id) => id !== tag.id));
+    queuedTagIds.current = queuedTagIds.current.filter((id) => id !== tag.id);
+    if (!noteId) return;
     const result = await removeTagFromJwlibraryNote(noteId, tag.id);
     if (result.error) {
       setTagIds((prev) => [...prev, tag.id]);
@@ -198,7 +291,7 @@ export function JwlibraryHighlightDetail({
         style={{
           marginInline: "calc(var(--panel-px, 0px) * -1)",
           marginTop: "calc(var(--panel-pt, 0px) * -1)",
-          ...(hex ? { backgroundColor: `${hex}26` } : null),
+          ...(hex ? { backgroundColor: `${hex}1a` } : null),
         }}
         className={cn("relative flex flex-col gap-3 px-4 py-3", !hex && "bg-foreground/[0.05]")}
       >
@@ -284,16 +377,15 @@ export function JwlibraryHighlightDetail({
                 <button
                   type="button"
                   aria-label="Adicionar etiqueta"
-                  title={noteId ? "Adicionar etiqueta" : "Escreva a nota para poder adicionar etiquetas"}
-                  disabled={!noteId}
+                  title="Adicionar etiqueta"
                   onClick={() => setAdding((v) => !v)}
-                  className="flex size-6 items-center justify-center border border-foreground/25 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                  className="flex size-6 items-center justify-center border border-foreground/25 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Plus className="size-3.5" />
                 </button>
               )}
             </div>
-            {editing && adding && noteId && (
+            {editing && adding && (
               <div className="flex flex-col gap-1.5">
                 <input
                   autoFocus

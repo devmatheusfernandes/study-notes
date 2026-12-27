@@ -109,7 +109,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
     return (
       <>
       <Vault open={open} onOpenChange={(next) => !next && onClose()}>
-        <VaultContent aria-label={title}>
+        <VaultContent aria-label={title} data-tint-host="">
           <div className="flex items-start gap-2 pb-3">
             {onBack && (
               <button

@@ -528,6 +528,8 @@ export function BibleChapterView({
         // reasoning as jwpub-chapter-view.tsx's identical popup.
         <div
           data-verse-ui
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={(e) => e.preventDefault()}
           style={{
             position: "fixed",
             // Clamped horizontally so the pill can't hang off either edge

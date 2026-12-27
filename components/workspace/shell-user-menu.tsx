@@ -5,11 +5,11 @@ import { createClient } from "@/lib/supabase/client";
 import { UserMenuClient } from "@/components/layout/user-menu-client";
 
 /**
- * The avatar menu for the workspace bar. The (app) layout can't read the session
+ * The account menu (avatar), for the foot of the sidebar. The (app) layout can't read the session
  * itself (it must stay static), so the address comes from the browser client — the
  * stored session, no network — and the menu shows its initial once that is read.
  */
-export function ShellUserMenu() {
+export function ShellUserMenu({ showEmail, side }: { showEmail?: boolean; side?: "top" | "bottom" | "right" }) {
   const [email, setEmail] = useState<string | undefined>();
   useEffect(() => {
     void createClient()
@@ -17,5 +17,12 @@ export function ShellUserMenu() {
       .then(({ data }) => setEmail(data.session?.user.email ?? undefined))
       .catch(() => {});
   }, []);
-  return <UserMenuClient email={email} compact />;
+  const menu = <UserMenuClient email={email} compact side={side} />;
+  if (!showEmail) return menu;
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {menu}
+      <span className="truncate text-xs text-muted-foreground">{email ?? ""}</span>
+    </div>
+  );
 }
