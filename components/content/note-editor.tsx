@@ -14,6 +14,7 @@ import { useFullscreen } from "@/hooks/use-fullscreen";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
 import { ScrollProgress } from "@/components/ui/scroll-progress";
 import { ConfirmVault } from "@/components/ui/confirm-vault";
+import { HistoryVaultButton } from "@/components/layout/history-vault-button";
 import { SyncStatusIndicator } from "@/components/content/sync-status";
 import { RichTextEditor, type RichTextEditorHandle } from "@/components/content/rich-text-editor";
 import { NoteReferenceSurface } from "@/components/content/note-reference-surface";
@@ -967,6 +968,7 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
                   </button>
                   <RsvpButton title={title || "Nova nota"} html={body} />
                   {/* Shown at every width: this header has no avatar menu to move it into. */}
+                  <HistoryVaultButton className="inline-flex size-9 shrink-0 rounded-full text-muted-foreground" />
                   {/* Touch only: with a mouse and keyboard an image is dragged in or
                       pasted, which a phone has no comfortable way to do. */}
                   {canWrite && (

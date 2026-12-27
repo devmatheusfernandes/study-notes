@@ -17,5 +17,5 @@ export function ShellUserMenu() {
       .then(({ data }) => setEmail(data.session?.user.email ?? undefined))
       .catch(() => {});
   }, []);
-  return <UserMenuClient email={email} compact />;
+  return <UserMenuClient email={email} />;
 }

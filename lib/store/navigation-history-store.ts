@@ -30,8 +30,8 @@ interface NavigationHistoryStore {
 
 /**
  * A rolling, most-recent-first log of notes/publications/Bible chapters the
- * user has opened. Nothing lists it any more (the history vault is gone); it is kept for
- * the workspace, which names a Bible tab from it (lib/workspace/hrefs.ts). Persisted to localStorage like the rest of the client-only
+ * user has opened, surfaced by <HistoryVaultButton> next to the avatar in
+ * every header. Persisted to localStorage like the rest of the client-only
  * stores (preferences-store, folder-view-store) — this is a per-device
  * convenience list, not data that needs to sync across devices or survive
  * a signed-out/signed-in swap, so it deliberately isn't a DB table.

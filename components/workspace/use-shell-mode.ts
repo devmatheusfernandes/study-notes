@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { isFramed } from "@/lib/store/frame-utils";
 import { useWorkspaceStore } from "@/lib/store/workspace-store";
-import { pathOf, showsWorkspace } from "@/lib/workspace/hrefs";
+import { pathOf } from "@/lib/workspace/hrefs";
 
 /**
  *  - `ssr`: before hydration — the server can't know the screen.
@@ -39,7 +39,7 @@ export function useCurrentPathname(): string {
     const pane = s.panes.find((p) => p.id === s.activePaneId) ?? s.panes[0];
     return pane?.tabs.find((t) => t.id === pane.activeId)?.href;
   });
-  return mode === "workspace" && showsWorkspace(real) && active ? pathOf(active) : real;
+  return mode === "workspace" && active ? pathOf(active) : real;
 }
 
 /** Columns the window has room for: one below 1280px, two up to 1800px, three beyond. */
