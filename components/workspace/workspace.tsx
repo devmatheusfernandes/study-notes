@@ -108,12 +108,19 @@ export function Workspace() {
   // The shell's own address: the first one it lands on (a deep link, a reload) is
   // opened as a tab and then parked, and anything it navigates to later (a button that
   // calls router.push) is opened the same way.
+  const landed = useRef(false);
   const pathname = usePathname();
   const search = useSearchParams().toString();
   useEffect(() => {
     if (!ready) return;
     const store = useWorkspaceStore.getState();
-    if (pathname !== PARKED_PATH && isTabRoute(pathname)) {
+    const firstLanding = !landed.current;
+    landed.current = true;
+    if (firstLanding && pathname === "/notes" && !search && store.panes.some((p) => p.tabs.length > 0)) {
+      // Opening the installed app lands on the start page: that means "pick up where I was",
+      // not "add another tab" — the restored tabs (and the one that was active) stay as they are.
+      window.history.replaceState(null, "", PARKED_PATH);
+    } else if (pathname !== PARKED_PATH && isTabRoute(pathname)) {
       store.open(pathname + (search ? `?${search}` : ""), { max });
       window.history.replaceState(null, "", PARKED_PATH);
     } else if (useWorkspaceStore.getState().panes.length === 0) {
