@@ -22,7 +22,7 @@ export function Header({
   showSidebarToggle = true,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-border bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:gap-3 px-2">
+    <header data-header-search={variant === "search" ? "" : undefined} className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-border bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:gap-3 px-2">
       {showSidebarToggle && <SidebarToggleButton />}
 
       {variant === "search" ? (

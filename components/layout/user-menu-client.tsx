@@ -28,6 +28,7 @@ export function UserMenuClient({ email }: UserMenuClientProps) {
         <button
           type="button"
           aria-label="Menu do usuário"
+          data-account-control=""
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-heading text-sm text-primary-foreground"
         >
           {initial}
