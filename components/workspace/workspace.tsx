@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Book, BookText, FileText, Folder, MessageSquare, Plus, Settings, X } from "lucide-react";
 import { useNotesStore } from "@/lib/store/notes-store";
 import { useChatStore } from "@/lib/store/chat-store";
@@ -9,21 +9,18 @@ import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store"
 import { useNoteDockStore } from "@/lib/store/note-dock-store";
 import { useChatDockStore } from "@/lib/store/chat-dock-store";
 import { useWorkspaceStore, type WorkspacePane, type WorkspaceTab } from "@/lib/store/workspace-store";
-import { cleanDocumentTitle, describeHref, isTabRoute, pathOf, type TabKind } from "@/lib/workspace/hrefs";
+import { PARKED_PATH, cleanDocumentTitle, describeHref, isShellRoute, isTabRoute, pathOf, showsWorkspace, type TabKind } from "@/lib/workspace/hrefs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HeaderSearchInput } from "@/components/layout/header-search-input";
-import { HistoryVaultButton } from "@/components/layout/history-vault-button";
 import { useSearchStore } from "@/lib/store/search-store";
 import { ShellUserMenu } from "./shell-user-menu";
+import { SearchButton } from "./search-button";
 import { cn } from "@/lib/utils";
 import { useMaxColumns } from "./use-shell-mode";
 import { TabLayoutPopover, type PopoverState } from "./tab-layout-popover";
 
 /** Frames kept alive at once; the least recently used beyond this are unloaded (they reload at their saved address). */
 const MAX_LIVE_FRAMES = 8;
-/** The shell's own URL once it has handed its address to a tab, so a reload doesn't reopen what was closed. */
-const PARKED_PATH = "/workspace";
 
 /** Pages whose header is a search box: the workspace shows it in the tab bar instead. */
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
@@ -75,6 +72,7 @@ export function Workspace() {
   const panes = useWorkspaceStore((s) => s.panes);
   const activePaneId = useWorkspaceStore((s) => s.activePaneId);
   const max = useMaxColumns();
+  const router = useRouter();
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
   const [popover, setPopover] = useState<PopoverState | null>(null);
@@ -126,6 +124,12 @@ export function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pathname, search]);
 
+  // Settings, the trash and the study library replace the workspace on screen; opening a tab
+  // from one of them has to bring the workspace back.
+  const showWorkspace = useCallback(() => {
+    if (!showsWorkspace(window.location.pathname)) router.push(PARKED_PATH);
+  }, [router]);
+
   // Links in the shell (sidebar, menus) open tabs instead of navigating the shell;
   // Ctrl/Cmd-click opens a new one even if the page is already open.
   useEffect(() => {
@@ -138,10 +142,11 @@ export function Workspace() {
       event.preventDefault();
       event.stopPropagation();
       useWorkspaceStore.getState().open(url.pathname + url.search, { newTab: event.ctrlKey || event.metaKey, max });
+      showWorkspace();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [max]);
+  }, [max, showWorkspace]);
 
   // What the tabs' pages tell us (see components/workspace/frame-bridge.tsx).
   useEffect(() => {
@@ -153,6 +158,11 @@ export function Workspace() {
 
       if (data.type === "workspace:open" && data.href) {
         store.open(data.href, { beside: data.beside, max });
+        showWorkspace();
+        return;
+      }
+      if (data.type === "workspace:navigate" && data.href && isShellRoute(data.href.split(/[?#]/)[0])) {
+        router.push(data.href);
         return;
       }
       let tabId: string | null = null;
@@ -165,7 +175,7 @@ export function Workspace() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [max]);
+  }, [max, router, showWorkspace]);
 
   // "Abrir ao lado" from the docks (a note or chat pinned beside the page) opens a column instead.
   const dockedNote = useNoteDockStore((s) => s.item);
@@ -173,13 +183,15 @@ export function Workspace() {
     if (!dockedNote) return;
     useWorkspaceStore.getState().open(dockedNote.href, { beside: true, max });
     useNoteDockStore.getState().close();
-  }, [dockedNote, max]);
+    showWorkspace();
+  }, [dockedNote, max, showWorkspace]);
   const dockedChat = useChatDockStore((s) => s.conversationId);
   useEffect(() => {
     if (!dockedChat) return;
     useWorkspaceStore.getState().open(`/chats/${dockedChat}`, { beside: true, max });
     useChatDockStore.getState().close();
-  }, [dockedChat, max]);
+    showWorkspace();
+  }, [dockedChat, max, showWorkspace]);
 
   // Which frames are loaded: the visible tabs, then the ones used most recently this session.
   const [sessionStart] = useState(() => Date.now());
@@ -366,12 +378,13 @@ function PaneColumn({
         onPointerDownCapture={() => store().focusPane(pane.id)}
         className="flex min-w-0 flex-1 basis-0 flex-col bg-background"
       >
-        {/* One row: the tabs, then (for the focused column) the search of the page in front, then the
-            account — the pages' own headers hide those in a tab (see globals.css, `data-framed`). */}
+        {/* One slim row: the tabs, then the search button (focused column, list pages) and the account
+            (last column) — the pages' own headers hide those in a tab (see globals.css, `data-framed`).
+            The underline is the bar's own border, so a hovered tab can't paint over it. */}
         <div
           className={cn(
-            "flex h-14 shrink-0 items-stretch gap-2 border-b border-border bg-surface pr-2 pl-1.5",
-            active && "shadow-[inset_0_-2px_0_var(--primary)]"
+            "flex h-10 shrink-0 items-stretch gap-1.5 border-b-2 bg-surface pr-1.5 pl-1",
+            active ? "border-primary" : "border-border"
           )}
         >
           <div role="tablist" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto no-scrollbar">
@@ -394,13 +407,13 @@ function PaneColumn({
                   onMouseEnter={(e) => enter(tab, e.currentTarget)}
                   onMouseLeave={onTabLeave}
                   className={cn(
-                    "group flex h-9 max-w-[12rem] min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-xl pr-1.5 pl-3 text-[13px] transition-colors",
+                    "group flex h-7 max-w-[10rem] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-t-lg pr-1 pl-2 text-xs transition-colors",
                     selected
                       ? cn("font-medium text-primary-foreground", active ? "bg-primary" : "bg-primary/70")
                       : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                   )}
                 >
-                  <Icon className="size-3.5 shrink-0" />
+                  <Icon className="size-3 shrink-0" />
                   <span className="truncate">{title}</span>
                   <button
                     type="button"
@@ -410,11 +423,11 @@ function PaneColumn({
                       store().close(tab.id);
                     }}
                     className={cn(
-                      "flex size-[18px] shrink-0 items-center justify-center rounded-md transition",
+                      "flex size-4 shrink-0 items-center justify-center rounded transition",
                       selected ? "opacity-80 hover:bg-primary-foreground/20 hover:opacity-100" : "opacity-60 hover:bg-foreground/10 hover:opacity-100"
                     )}
                   >
-                    <X className="size-3" />
+                    <X className="size-2.5" />
                   </button>
                 </div>
               );
@@ -425,24 +438,15 @@ function PaneColumn({
               size="icon"
               aria-label="Nova aba"
               title="Nova aba — abre a pasta raiz"
-              className="mb-1 size-7 shrink-0"
+              className="mb-0.5 size-6 shrink-0"
               onClick={() => store().open("/notes", { newTab: true, max })}
             >
-              <Plus className="size-4" />
+              <Plus className="size-3.5" />
             </Button>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {searchPlaceholder && (
-              <div className="flex w-56 min-w-0 shrink">
-                <HeaderSearchInput placeholder={searchPlaceholder} />
-              </div>
-            )}
-            {isLastColumn && (
-              <>
-                <HistoryVaultButton className="inline-flex" />
-                <ShellUserMenu />
-              </>
-            )}
+          <div className="flex shrink-0 items-center gap-1">
+            {searchPlaceholder && <SearchButton placeholder={searchPlaceholder} />}
+            {isLastColumn && <ShellUserMenu />}
           </div>
         </div>
 

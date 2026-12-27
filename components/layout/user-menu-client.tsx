@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { History, LogOut, Settings, User } from "lucide-react";
+import { LogOut, Settings, User } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,16 +10,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { signOutAndWipeLocalData } from "@/lib/sign-out-client";
-import { useHistoryVaultUiStore } from "@/lib/store/history-vault-ui-store";
 
 interface UserMenuClientProps {
   email?: string;
+  /** A smaller avatar, for the workspace's tab bar. */
+  compact?: boolean;
 }
 
-export function UserMenuClient({ email }: UserMenuClientProps) {
+export function UserMenuClient({ email, compact }: UserMenuClientProps) {
   const router = useRouter();
-  const setHistoryOpen = useHistoryVaultUiStore((s) => s.setOpen);
   const initial = email?.[0]?.toUpperCase() ?? "?";
 
   return (
@@ -29,7 +30,10 @@ export function UserMenuClient({ email }: UserMenuClientProps) {
           type="button"
           aria-label="Menu do usuário"
           data-account-control=""
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-heading text-sm text-primary-foreground"
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-full bg-primary font-heading text-primary-foreground",
+            compact ? "size-7 text-xs" : "size-9 text-sm"
+          )}
         >
           {initial}
         </button>
@@ -40,14 +44,6 @@ export function UserMenuClient({ email }: UserMenuClientProps) {
           <span className="truncate">{email ?? "Minha conta"}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {/* Mirrors the standalone <HistoryVaultButton> icon next to this
-            avatar — that one is `hidden sm:inline-flex`, so this item picks
-            up the same action below that breakpoint instead of the header
-            growing a third icon on a phone-width screen. */}
-        <DropdownMenuItem className="sm:hidden" onSelect={() => setHistoryOpen(true)}>
-          <History className="size-4" />
-          Histórico
-        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => router.push("/settings")}>
           <Settings className="size-4" />
           Configurações

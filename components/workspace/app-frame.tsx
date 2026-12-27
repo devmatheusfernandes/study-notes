@@ -1,6 +1,8 @@
 "use client";
 
 import { Suspense } from "react";
+import { usePathname } from "next/navigation";
+import { showsWorkspace } from "@/lib/workspace/hrefs";
 import { cn } from "@/lib/utils";
 import { useShellMode } from "./use-shell-mode";
 import { FrameBridge } from "./frame-bridge";
@@ -29,6 +31,8 @@ export function AppFrame({
   children: React.ReactNode;
 }) {
   const mode = useShellMode();
+  const pathname = usePathname();
+  const onWorkspace = showsWorkspace(pathname);
 
   if (mode === "framed") {
     return (
@@ -44,14 +48,21 @@ export function AppFrame({
   }
 
   if (mode === "workspace") {
+    // Settings, the trash and the study library are ordinary pages: they replace the workspace
+    // on screen, which stays mounted underneath so its tabs are exactly as they were.
     return (
       <>
         {sidebar}
-        <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
+        <div className={onWorkspace ? "flex h-dvh min-w-0 flex-1 flex-col overflow-hidden" : "hidden"}>
           <Suspense>
             <Workspace />
           </Suspense>
         </div>
+        {!onWorkspace && (
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Suspense>{children}</Suspense>
+          </div>
+        )}
         {assistant}
       </>
     );

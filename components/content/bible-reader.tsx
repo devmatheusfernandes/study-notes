@@ -12,7 +12,6 @@ import { notify } from "@/components/ui/toaster";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { SidebarToggleButton } from "@/components/layout/sidebar-toggle-button";
 import { UserMenuClient } from "@/components/layout/user-menu-client";
-import { HistoryVaultButton } from "@/components/layout/history-vault-button";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
 import { loadBibleChapterVerses } from "@/lib/offline/bible-offline";
 import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
@@ -225,7 +224,6 @@ function BibleTopHeader({
             <Layers className="size-4" />
           </button>
         )}
-        <HistoryVaultButton />
         <UserMenuClient email={userEmail} />
       </div>
     </header>

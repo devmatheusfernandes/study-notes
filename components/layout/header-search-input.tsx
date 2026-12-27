@@ -20,7 +20,7 @@ import { DEFAULT_TAG_COLOR } from "@/lib/tag-colors";
  * as `components/ui/smart-composer.tsx` (explicit trigger button, menu/create
  * phase switch), the only place besides Settings where a tag can be created.
  */
-export function HeaderSearchInput({ placeholder }: { placeholder?: string }) {
+export function HeaderSearchInput({ placeholder, autoFocus }: { placeholder?: string; autoFocus?: boolean }) {
   const query = useSearchStore((s) => s.query);
   const setQuery = useSearchStore((s) => s.setQuery);
   const selectedTagIds = useSearchStore((s) => s.selectedTagIds);
@@ -101,6 +101,7 @@ export function HeaderSearchInput({ placeholder }: { placeholder?: string }) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={placeholder ?? "Buscar em suas notas…"}
+        autoFocus={autoFocus}
         className="pl-10 pr-9"
       />
       <button
