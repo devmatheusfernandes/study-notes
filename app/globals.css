@@ -609,3 +609,8 @@ html[data-immersive] [data-app-sidebar] {
 [data-bible-markers-tappable] .bible-marker:hover {
   color: var(--accent);
 }
+
+/* A workspace tab is the page alone (components/workspace/): no sidebar to open, so no button for it. */
+html[data-framed] [aria-label="Abrir menu"] {
+  display: none;
+}

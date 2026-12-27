@@ -1,3 +1,4 @@
+import { withExclusiveLock } from "@/lib/store/frame-utils";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { notify } from "@/components/ui/toaster";
@@ -239,7 +240,13 @@ export const useJwOutbox = create<JwOutboxState>()(
       sync: (options) => {
         if (syncing) return activePass ?? Promise.resolve();
         syncing = true;
-        activePass = runPass(get, set, options?.force === true);
+        // One replay at a time across the workspace's windows (lib/store/cross-frame-sync.ts).
+        activePass = withExclusiveLock("jw-outbox", () => runPass(get, set, options?.force === true))
+          .then(() => undefined)
+          .finally(() => {
+            syncing = false;
+            activePass = null;
+          });
         return activePass;
       },
 

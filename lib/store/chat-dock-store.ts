@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isFramed, postToShell } from "@/lib/store/frame-utils";
 
 interface ChatDockStore {
   /** The conversation pinned to the side, or null when the dock is closed. */
@@ -13,6 +14,8 @@ interface ChatDockStore {
  */
 export const useChatDockStore = create<ChatDockStore>((set) => ({
   conversationId: null,
-  dock: (conversationId) => set({ conversationId }),
+  // Inside a workspace tab there is no dock to open: ask the workspace for a column beside this one.
+  dock: (conversationId) =>
+    isFramed() ? postToShell({ type: "workspace:open", href: `/chats/${conversationId}`, beside: true }) : set({ conversationId }),
   close: () => set((s) => (s.conversationId === null ? s : { conversationId: null })),
 }));

@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { AssistantSurface } from "@/components/assistant/assistant-surface";
 import { SidePanelStackProvider } from "@/components/content/side-panel-stack";
@@ -9,10 +8,15 @@ import { DockedNote } from "@/components/note/docked-note";
 import { ChatHydration } from "@/components/chat/chat-hydration";
 import { LockProvider } from "@/components/lock/lock-provider";
 import { PublicationConflictHost } from "@/components/content/publication-conflict-host";
+import { AppFrame } from "@/components/workspace/app-frame";
 
 // Deliberately synchronous and fetch-free: notes, folders, chats and
 // preferences load client-side (StoreHydration / ChatHydration). Awaiting them
 // here made the whole (app) subtree dynamic, so it couldn't be shown offline.
+//
+// <AppFrame> decides what surrounds the routed page: on desktop the workspace
+// (tabs, each a frame of this same layout, page only); on a phone the usual
+// sidebar + page. Inside a tab the sidebar and docks are left out.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     // SidePanelStackProvider renders no DOM of its own — it only lets every
@@ -24,11 +28,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <ChatHydration />
         <LockProvider />
         <PublicationConflictHost />
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col"><Suspense>{children}</Suspense></div>
-        <DockedNote />
-        <DockedChat />
-        <AssistantSurface />
+        <AppFrame
+          sidebar={<Sidebar />}
+          docks={
+            <>
+              <DockedNote />
+              <DockedChat />
+            </>
+          }
+          assistant={<AssistantSurface />}
+        >
+          {children}
+        </AppFrame>
         <FloatingWindowsHost />
       </div>
     </SidePanelStackProvider>

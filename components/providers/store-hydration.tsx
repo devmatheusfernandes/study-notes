@@ -9,6 +9,8 @@ import { listUserContent } from "@/app/(app)/notes-actions";
 import { getUserPreferences, updateUserPreferences } from "@/app/(app)/preferences-actions";
 import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
 import { loadBibleTranslations } from "@/lib/bible/mark-identity";
+import { requestSnapshot, startCrossFrameSync } from "@/lib/store/cross-frame-sync";
+import { isFramed } from "@/lib/store/frame-utils";
 
 const RETRY_DELAYS_MS = [1500, 4000, 10000, 20000];
 
@@ -28,12 +30,35 @@ export function StoreHydration() {
   useEffect(() => {
     if (!seeded.current) {
       seeded.current = true;
+      startCrossFrameSync();
+
+      const loadPreferences = () =>
+        void getUserPreferences()
+          .then((prefs) => {
+            usePreferencesStore.getState().hydratePreferences(prefs);
+            // An account from before translations: write down what it has (the Portuguese Study Bible) once.
+            if (prefs.bibleLibrary === undefined) {
+              void updateUserPreferences({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID }).catch(() => {});
+              usePreferencesStore.setState({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID });
+            }
+          })
+          .catch(() => {});
 
       void (async () => {
         // Load whatever was persisted locally (including any still-unsynced
         // drafts and their pending outbox entries) before merging in the
         // server rows, so `hydrate()` knows which ids to keep local.
         await Promise.resolve(useNotesStore.persist.rehydrate());
+        // A workspace tab (an iframe of this app): the top window already holds the
+        // library and keeps it fresh, so take its copy instead of asking the server
+        // again — N tabs would otherwise mean N full fetches and N outbox replays.
+        // With no top window answering (opened on its own) this falls through to the
+        // ordinary path below.
+        if (isFramed() && (await requestSnapshot())) {
+          useNotesStore.setState({ hydrated: true });
+          return;
+        }
+        loadPreferences();
         const local = useNotesStore.getState();
         // Something cached → show it now. Nothing cached (first visit on this
         // device) → stay in the loading state until the server answers, so an
@@ -64,22 +89,17 @@ export function StoreHydration() {
       })();
 
       void loadBibleTranslations();
-      void getUserPreferences()
-        .then((prefs) => {
-          usePreferencesStore.getState().hydratePreferences(prefs);
-          // An account from before translations: write down what it has (the Portuguese Study Bible) once.
-          if (prefs.bibleLibrary === undefined) {
-            void updateUserPreferences({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID }).catch(() => {});
-            usePreferencesStore.setState({ bibleLibrary: [DEFAULT_BIBLE_ID], primaryBible: DEFAULT_BIBLE_ID });
-          }
-        })
-        .catch(() => {});
     }
     void usePreferencesStore.persist.rehydrate();
     // Shared-with-me lists: cached copy first, then the server's (which also purges revoked shares).
-    void Promise.resolve(useSharedStore.persist.rehydrate()).then(() => useSharedStore.getState().refresh());
+    // (A workspace tab leaves the refresh to the top window, which shares the result.)
+    void Promise.resolve(useSharedStore.persist.rehydrate()).then(() => {
+      if (!isFramed()) void useSharedStore.getState().refresh();
+    });
     // Highlights, notes and answers written offline in a previous session.
-    void Promise.resolve(useJwOutbox.persist.rehydrate()).then(() => useJwOutbox.getState().sync());
+    void Promise.resolve(useJwOutbox.persist.rehydrate()).then(() => {
+      if (!isFramed()) void useJwOutbox.getState().sync();
+    });
   }, []);
 
   return null;
