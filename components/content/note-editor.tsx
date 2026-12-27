@@ -56,6 +56,7 @@ import { listGlobalPublicationSymbols } from "@/app/(app)/global-publications-ac
 import type { NoteOption, PublicationOption } from "@/lib/notes/reference-suggestions";
 import type { NoteReference } from "@/lib/notes/note-reference";
 import type * as Y from "yjs";
+import { NoteBodySkeleton } from "@/components/content/note-body-skeleton";
 import { useCollabDoc, COLLAB_TITLE_FIELD } from "@/lib/collab/use-collab-doc";
 import { useSharedStore } from "@/lib/store/shared-store";
 import { ownSharedNoteIds } from "@/lib/collab/shared-ids";
@@ -182,11 +183,18 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
         : false,
     [createdId, notes, folders, outgoingNoteIds, outgoingFolderIds, lockedSet]
   );
-  const knownShared = !!createdId && (createdId in collabRoles || ownShared);
+  // Set for a note created in a shared folder from this editor (see below).
+  const [bornShared, setBornShared] = useState(false);
+  // In someone else's folder the note is never in the user's own store, and the
+  // shared lists may not list it yet — it must still not open as a plain note.
+  const knownShared =
+    !!createdId &&
+    (createdId in collabRoles || ownShared || (bornShared && !notes.some((n) => n.id === createdId)));
   // A note born in this editor never switches to collaborative mode under the
   // user's fingers (the server may not even have it yet). It opens
-  // collaboratively the next time.
-  const collab = useCollabDoc(noteId ? (createdId ?? undefined) : undefined, { knownShared });
+  // collaboratively the next time. The exception is one created in a shared
+  // folder, which is collaborative from the start.
+  const collab = useCollabDoc(noteId || bornShared ? (createdId ?? undefined) : undefined, { knownShared });
   // While the server check is in flight, an existing note that MIGHT be shared
   // shows the skeleton rather than the ordinary editor — which would open
   // empty (or with a stale copy) and then visibly swap. "Might": the shared
@@ -195,6 +203,7 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   // A note of the user's own that isn't known to be shared opens instantly.
   const maybeShared =
     knownShared ||
+    bornShared ||
     (!!noteId && (!sharedHydrated || (hydrated && !notes.some((n) => n.id === noteId))));
   const inCollab =
     collab.status === "loading" ||
@@ -208,8 +217,9 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   const applyCollabSnapshot = useNotesStore((s) => s.applyCollabSnapshot);
 
   // ── New note inside a shared folder ──────────────────────────────────────
-  // Created up front and then opened as an ordinary shared note, so it is
-  // collaborative from its first keystroke. In someone else's folder it must
+  // Created up front and then opened collaboratively in this same editor, so it
+  // is collaborative from its first keystroke. No route change: going to
+  // /notes/[id] would flash that route's skeleton before the document's own. In someone else's folder it must
   // belong to the folder's owner (that's what puts it in the shared tree), so
   // the server creates it.
   const sharedFolders = useSharedStore((s) => s.folders);
@@ -234,6 +244,13 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
   const creatingInShared =
     !noteId && (sharedTargetFolder?.role === "editor" || folderUnresolved || creatingOwnShared);
   const sharedCreateStarted = useRef(false);
+  const openAsShared = useCallback((id: string) => {
+    setCreatedId(id);
+    setBornShared(true);
+    setCreatingOwnShared(false);
+    // `?new=1` keeps the title autofocused.
+    window.history.replaceState(null, "", `/notes/${id}?new=1`);
+  }, []);
   useEffect(() => {
     if (noteId || !folderId || sharedTargetFolder?.role !== "editor" || sharedCreateStarted.current) return;
     sharedCreateStarted.current = true;
@@ -249,13 +266,13 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
           return;
         }
         void useSharedStore.getState().refresh();
-        router.replace("/notes/" + id + "?new=1");
+        openAsShared(id);
       })
       .catch(() => {
         notify.error("Sem conexão", "Notas em pastas compartilhadas só podem ser criadas online.");
         router.replace("/notes");
       });
-  }, [noteId, folderId, sharedTargetFolder?.role, initialBody, router]);
+  }, [noteId, folderId, sharedTargetFolder?.role, initialBody, router, openAsShared]);
 
   useEffect(() => {
     if (noteId || createdId || !hydrated || !inOwnSharedFolder || sharedCreateStarted.current) return;
@@ -279,7 +296,7 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
         // The server refused it (the store already said so).
         router.replace("/notes");
       } else if (note.syncStatus === "synced") {
-        router.replace("/notes/" + id + "?new=1");
+        openAsShared(id);
       } else {
         setCreatedId(id);
         setCreatingOwnShared(false);
@@ -291,7 +308,7 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
     const unsubscribe = useNotesStore.subscribe(() => {
       if (settle()) unsubscribe();
     });
-  }, [noteId, createdId, hydrated, inOwnSharedFolder, title, body, initialBody, ownFolderId, addNote, router]);
+  }, [noteId, createdId, hydrated, inOwnSharedFolder, title, body, initialBody, ownFolderId, addNote, router, openAsShared]);
 
   // "@" note-linking candidates — plain notes only (not files/publications),
   // excludes this note itself so it can't reference its own text, and reads
@@ -833,7 +850,9 @@ export function NoteEditor({ noteId, initialNote, initialDrawing, onBack }: Note
     <div className="flex min-h-dvh w-full">
       <motion.main
         ref={mainRef}
-        initial={{ opacity: 0, y: 16 }}
+        // Opening straight into the wait for a shared document: the route's
+        // skeleton is already on screen, so fading in would only blink it.
+        initial={inCollab ? false : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
         className="flex min-w-0 flex-1 flex-col"
@@ -1287,11 +1306,5 @@ function CollabPlaceholder({
       </div>
     );
   }
-  return (
-    <div className="flex flex-1 flex-col gap-3 py-2" aria-busy>
-      <div className="h-9 w-2/3 animate-pulse rounded-xl bg-foreground/5" />
-      <div className="h-4 w-full animate-pulse rounded-lg bg-foreground/5" />
-      <div className="h-4 w-5/6 animate-pulse rounded-lg bg-foreground/5" />
-    </div>
-  );
+  return <NoteBodySkeleton />;
 }

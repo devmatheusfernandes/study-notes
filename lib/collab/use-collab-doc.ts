@@ -79,6 +79,15 @@ export function useCollabDoc(noteId: string | undefined, opts: { knownShared: bo
   const [epoch, setEpoch] = useState(0);
   const recheck = useCallback(() => setEpoch((n) => n + 1), []);
 
+  // The id can arrive after mount (a note created in a shared folder). Without
+  // this the old "plain" would be reported until the open sequence answers, and
+  // the ordinary editor would flash in the meantime.
+  const [statusNoteId, setStatusNoteId] = useState(noteId);
+  if (statusNoteId !== noteId) {
+    setStatusNoteId(noteId);
+    setStatus(noteId ? "checking" : "plain");
+  }
+
   const setHtmlSource = useCallback((fn: () => string) => {
     htmlSource.current = fn;
   }, []);
