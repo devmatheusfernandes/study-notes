@@ -144,7 +144,6 @@ export function FloatingWindow({ id, title, onClose, toolbar, headerActions, chi
             ? { height: "auto", minHeight: MIN_WINDOW_HEIGHT + 40, maxHeight: Math.max(MIN_WINDOW_HEIGHT, window.innerHeight - win.y - 16) }
             : { height: win.h }),
         }}
-        data-tint-host=""
         className="fixed flex flex-col overflow-hidden rounded-[6px] border border-border bg-background shadow-[0_12px_36px_var(--shadow-strong)]"
       >
         <header

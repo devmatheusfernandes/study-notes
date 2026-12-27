@@ -80,7 +80,7 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
 
   if (embedded) {
     return open ? (
-      <div data-tint-host="" className={`absolute inset-0 z-10 flex flex-col ${embedded === "sidebar" ? "bg-sidebar" : "bg-background"}`}>
+      <div className={`absolute inset-0 z-10 flex flex-col ${embedded === "sidebar" ? "bg-sidebar" : "bg-background"}`}>
         <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <button
             type="button"
@@ -158,7 +158,6 @@ export function JwpubSidePanel({ open, title, onClose, children, width = 380, ra
           // the accessibility tree too — otherwise Tab lands on controls
           // nobody can see.
           inert={!isTop}
-          data-tint-host=""
           className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-l border-border bg-sidebar md:block"
         >
           <motion.div

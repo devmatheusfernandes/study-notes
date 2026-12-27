@@ -162,17 +162,19 @@ export function JwlibraryHighlightDetail({
 
   const editing = focused;
   const hex = colorIndex != null ? JWLIBRARY_HIGHLIGHT_COLORS[colorIndex]?.hex : undefined;
-  // The whole panel/vault takes the highlight's colour, not just the card: the host (marked
-  // `data-tint-host` in JwpubSidePanel and the floating window) gets its own background mixed
-  // with the colour, and gets it back untouched when this card goes away or changes colour.
+  // In a Vault (marked `data-tint-host`) the whole sheet takes the highlight's colour and the card
+  // dissolves into it, so the two are the same shade; side panels and windows keep their own colour.
   useEffect(() => {
     if (!hex) return;
-    const host = cardRef.current?.closest<HTMLElement>("[data-tint-host]");
-    if (!host) return;
+    const card = cardRef.current;
+    const host = card?.closest<HTMLElement>("[data-tint-host]");
+    if (!card || !host) return;
     const base = getComputedStyle(host).backgroundColor;
     host.style.backgroundColor = `color-mix(in srgb, ${hex} 16%, ${base})`;
+    card.style.backgroundColor = "transparent";
     return () => {
       host.style.backgroundColor = "";
+      card.style.backgroundColor = "";
     };
   }, [hex]);
 
