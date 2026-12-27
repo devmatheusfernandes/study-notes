@@ -661,7 +661,7 @@ export function BibleStudyTabs({
             (globals.css hides them globally), so this just reads as a
             plain swipeable row. */}
         {!hideTabBar && (
-        <div className="min-w-0 overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain">
           <TabsList variant="line" className="w-max min-w-full justify-start gap-5 rounded-none border-b border-border bg-transparent p-0 [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:shrink-0 [&_[data-slot=tabs-trigger]]:gap-1.5 [&_[data-slot=tabs-trigger]]:pb-2">
             <TabsTrigger value="notas" className={tabPillClass("notas")}>
               Notas
