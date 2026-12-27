@@ -42,6 +42,10 @@ export function SelectionPill({
   return (
     <div
       data-selection-pill
+      // Pressing a button must not move the selection: it would collapse, the pill would unmount
+      // before the click lands, and it took several taps to get through.
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.preventDefault()}
       style={{ left, top, transform: "translateX(-50%)" }}
       className="absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-full bg-card px-2 py-1.5 shadow-[0_8px_20px_var(--shadow)]"
     >

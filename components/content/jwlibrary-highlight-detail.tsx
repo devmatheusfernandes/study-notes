@@ -32,6 +32,21 @@ import type { EditableJwlibraryNote } from "./jwlibrary-note-editor-vault";
  * show or suggest a tag. A card now starts from the last list and refreshes it in the background.
  */
 let tagsCache: JwlibraryTagView[] | null = null;
+let warming = false;
+
+/** Fetches the tag list ahead of time (readers call it on mount) so the first card already has it. */
+export function warmJwlibraryTags() {
+  if (tagsCache || warming) return;
+  warming = true;
+  void listOwnJwlibraryTags()
+    .then((r) => {
+      if (r.tags && !tagsCache) tagsCache = r.tags;
+    })
+    .catch(() => {})
+    .finally(() => {
+      warming = false;
+    });
+}
 
 /** Where a note written on a note-less highlight is anchored — what the editor needs to create it. */
 export type HighlightNoteAnchor = Pick<CreateJwlibraryNoteInput, "blockType" | "blockIdentifier" | "location">;

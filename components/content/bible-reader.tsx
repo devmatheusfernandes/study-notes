@@ -41,7 +41,7 @@ import {
   useBibleResearchGuide,
 } from "@/hooks/use-bible-study-data";
 import { JW_MARKS_CHANGED_EVENT } from "@/lib/offline/jwlibrary-outbox";
-import { JwlibraryHighlightDetail } from "./jwlibrary-highlight-detail";
+import { JwlibraryHighlightDetail, warmJwlibraryTags } from "./jwlibrary-highlight-detail";
 import { BibleBookGrid } from "./bible-book-grid";
 import { BibleChapterGrid } from "./bible-chapter-grid";
 import { BibleChapterView } from "./bible-chapter-view";
@@ -266,6 +266,10 @@ function BibleReaderContent({
   useWakeLock(true);
 
   const [books, setBooks] = useState<BibleBook[] | null>(null);
+  useEffect(() => {
+    warmJwlibraryTags();
+  }, []);
+
   useEffect(() => {
     void listBibleBooks(bibleId).then((result) => setBooks(result.books ?? []));
   }, [bibleId]);

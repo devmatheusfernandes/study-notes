@@ -52,6 +52,7 @@ import {
   type EditableJwlibraryNote,
 } from "./jwlibrary-note-editor-vault";
 import { JwlibraryHighlightNotePanel } from "./jwlibrary-highlight-note-panel";
+import { warmJwlibraryTags } from "./jwlibrary-highlight-detail";
 import { JwpubOfflineButton } from "./jwpub-offline-button";
 
 interface JwpubReaderProps {
@@ -186,6 +187,10 @@ export function JwpubReader({
   // still named. Prev/Next and the chapter list all looked dead because of
   // it: the index flipped and snapped back before the URL caught up.
   const appliedParamsRef = useRef<string | null>(null);
+  useEffect(() => {
+    warmJwlibraryTags();
+  }, []);
+
   useEffect(() => {
     const docParam = searchParams.get("doc");
     const chapterParam = searchParams.get("chapter");
