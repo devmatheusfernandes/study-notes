@@ -1,3 +1,4 @@
+import { withExclusiveLock } from "@/lib/store/frame-utils";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { createQuotaSafeStorage } from "@/lib/store/quota-safe-storage";
@@ -402,7 +403,10 @@ export const useNotesStore = create<NotesStore>()(
           };
         }),
 
-      syncPendingOps: async () => {
+      // One replay at a time across every window of the workspace (each tab is
+      // its own iframe with its own copy of this store): see lib/store/cross-frame-sync.ts.
+      syncPendingOps: () =>
+        withExclusiveLock("notes-outbox", async () => {
         // Snapshot + FIFO by insertion order; stop at the first op that's still
         // unreachable so ordering is preserved (e.g. a create before its update).
         const ops = Object.values(get().pendingOps);
@@ -422,9 +426,10 @@ export const useNotesStore = create<NotesStore>()(
             set((s) => ({ notes: s.notes.map((n) => (n.id === op.entityId ? { ...n, syncStatus: outcome === "synced" ? "synced" : n.syncStatus } : n)) }));
           }
         }
-      },
+        }).then(() => undefined),
 
       forceSyncPendingOps: async () => {
+        const result = await withExclusiveLock("notes-outbox", async () => {
         const blocked = new Set<string>();
         for (const op of Object.values(get().pendingOps)) {
           if (!get().pendingOps[op.key]) continue;
@@ -442,6 +447,8 @@ export const useNotesStore = create<NotesStore>()(
           }
         }
         return { stuck: Object.keys(get().pendingOps).length };
+        });
+        return result ?? { stuck: Object.keys(get().pendingOps).length };
       },
 
       discardPendingOp: (key) =>

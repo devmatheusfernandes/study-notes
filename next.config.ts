@@ -33,15 +33,15 @@ const csp = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // The desktop workspace shows each tab as a frame of this same origin (components/workspace/);
+  // anyone else still can't frame the app.
+  "frame-ancestors 'self'",
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
-const embedCsp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
-
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Microphone is the note recorder's; camera/location/etc. are never used. `publickey-credentials-get` keeps WebAuthn available for a future biometric unlock.
@@ -57,18 +57,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   async headers() {
     return [
-      // Everything refuses framing, except /embed/*: the side dock frames those from this same origin.
-      { source: "/((?!embed/).*)", headers: securityHeaders },
-      {
-        source: "/embed/:path*",
-        headers: securityHeaders.map((h) =>
-          h.key === "Content-Security-Policy"
-            ? { ...h, value: embedCsp }
-            : h.key === "X-Frame-Options"
-              ? { ...h, value: "SAMEORIGIN" }
-              : h
-        ),
-      },
+      { source: "/:path*", headers: securityHeaders },
       // The service worker needs to be fetched fresh and must never be framed/sniffed differently.
       {
         source: "/serwist/:path*",

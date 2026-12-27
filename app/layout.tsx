@@ -4,6 +4,7 @@ import { SerwistProvider } from "@serwist/turbopack/react";
 import { Toaster } from "@/components/ui/toaster";
 import { ImageViewerHost } from "@/components/ui/image-viewer";
 import { DeviceListener } from "@/components/providers/device-listener";
+import { FrameGuard } from "@/components/workspace/frame-guard";
 import { SwNavigationCache } from "@/components/providers/sw-navigation-cache";
 import { SwUpdateListener } from "@/components/providers/sw-update-listener";
 import { UpdateToast } from "@/components/providers/update-toast";
@@ -100,6 +101,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       >
         <ThemeProvider>
           <DeviceListener />
+          <FrameGuard />
           {/* reloadOnOnline defaults to true and force-calls location.reload() on
               every "online" event — DeviceListener already handles reconnection
               gracefully via the offline outbox, so a full reload here would just

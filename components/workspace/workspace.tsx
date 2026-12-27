@@ -1,0 +1,425 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Book, BookText, FileText, Folder, MessageSquare, Plus, Settings, X } from "lucide-react";
+import { useNotesStore } from "@/lib/store/notes-store";
+import { useChatStore } from "@/lib/store/chat-store";
+import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
+import { useNoteDockStore } from "@/lib/store/note-dock-store";
+import { useChatDockStore } from "@/lib/store/chat-dock-store";
+import { useWorkspaceStore, type WorkspacePane, type WorkspaceTab } from "@/lib/store/workspace-store";
+import { cleanDocumentTitle, describeHref, isTabRoute, type TabKind } from "@/lib/workspace/hrefs";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { useMaxColumns } from "./use-shell-mode";
+import { TabLayoutPopover, type PopoverState } from "./tab-layout-popover";
+
+/** Frames kept alive at once; the least recently used beyond this are unloaded (they reload at their saved address). */
+const MAX_LIVE_FRAMES = 8;
+/** The shell's own URL once it has handed its address to a tab, so a reload doesn't reopen what was closed. */
+const PARKED_PATH = "/workspace";
+
+const KIND_ICON: Record<TabKind, typeof FileText> = {
+  root: Folder,
+  note: FileText,
+  publication: BookText,
+  bible: Book,
+  chat: MessageSquare,
+  other: Settings,
+};
+
+interface Group {
+  /** The column that is drawn. */
+  pane: WorkspacePane;
+  /** Its tabs, plus those of any columns folded into it when the window is too narrow for them all. */
+  tabs: WorkspaceTab[];
+  activeId: string | null;
+  active: boolean;
+}
+
+function buildGroups(panes: WorkspacePane[], activePaneId: string | null, max: number): Group[] {
+  const shown = Math.max(1, Math.min(panes.length, max));
+  return panes.slice(0, shown).map((pane, i) => {
+    const folded = i === shown - 1 ? panes.slice(i + 1) : [];
+    const members = [pane, ...folded];
+    const activeMember = members.find((p) => p.id === activePaneId) ?? pane;
+    return {
+      pane,
+      tabs: members.flatMap((p) => p.tabs),
+      activeId: activeMember.activeId,
+      active: members.some((p) => p.id === activePaneId) || (activePaneId === null && i === 0),
+    };
+  });
+}
+
+/**
+ * The desktop workspace: tabs in up to three columns, each tab a live frame of
+ * the real screen (so scroll, open panels and half-typed text survive switching
+ * tabs). See lib/store/workspace-store.ts for the layout it keeps.
+ */
+export function Workspace() {
+  const panes = useWorkspaceStore((s) => s.panes);
+  const activePaneId = useWorkspaceStore((s) => s.activePaneId);
+  const max = useMaxColumns();
+  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
+  const [popover, setPopover] = useState<PopoverState | null>(null);
+  const frames = useRef(new Map<string, HTMLIFrameElement>());
+  const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The layout menu opens after the pointer rests on a tab, and stays while it is on the menu.
+  const openPopoverSoon = useCallback((next: PopoverState) => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (showTimer.current) clearTimeout(showTimer.current);
+    showTimer.current = setTimeout(() => setPopover(next), 260);
+  }, []);
+  const closePopoverSoon = useCallback(() => {
+    if (showTimer.current) clearTimeout(showTimer.current);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setPopover(null), 180);
+  }, []);
+  const keepPopover = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+  const closePopoverNow = useCallback(() => {
+    if (showTimer.current) clearTimeout(showTimer.current);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setPopover(null);
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve(useWorkspaceStore.persist.rehydrate()).then(() => setReady(true));
+  }, []);
+
+  const groups = useMemo(() => buildGroups(panes, activePaneId, max), [panes, activePaneId, max]);
+
+  // The shell's own address: the first one it lands on (a deep link, a reload) is
+  // opened as a tab and then parked, and anything it navigates to later (a button that
+  // calls router.push) is opened the same way.
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    if (!ready) return;
+    const store = useWorkspaceStore.getState();
+    if (pathname !== PARKED_PATH && isTabRoute(pathname)) {
+      store.open(pathname + (search ? `?${search}` : ""), { max });
+      window.history.replaceState(null, "", PARKED_PATH);
+    } else if (useWorkspaceStore.getState().panes.length === 0) {
+      store.open("/notes", { max });
+    }
+    // `max` only matters for "beside" opens; a re-run for it would reopen nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pathname, search]);
+
+  // Links in the shell (sidebar, menus) open tabs instead of navigating the shell;
+  // Ctrl/Cmd-click opens a new one even if the page is already open.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.shiftKey || event.altKey) return;
+      const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin || !isTabRoute(url.pathname)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      useWorkspaceStore.getState().open(url.pathname + url.search, { newTab: event.ctrlKey || event.metaKey, max });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [max]);
+
+  // What the tabs' pages tell us (see components/workspace/frame-bridge.tsx).
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; href?: string; title?: string; beside?: boolean } | null;
+      if (!data?.type?.startsWith("workspace:")) return;
+      const store = useWorkspaceStore.getState();
+
+      if (data.type === "workspace:open" && data.href) {
+        store.open(data.href, { beside: data.beside, max });
+        return;
+      }
+      let tabId: string | null = null;
+      for (const [id, frame] of frames.current) if (frame.contentWindow === event.source) tabId = id;
+      if (!tabId) return;
+
+      if (data.type === "workspace:ready") setLoaded((s) => (s.has(tabId!) ? s : new Set(s).add(tabId!)));
+      else if (data.type === "workspace:focus") store.activate(tabId);
+      else if (data.type === "workspace:location" && data.href) store.report(tabId, { href: data.href, title: data.title });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [max]);
+
+  // "Abrir ao lado" from the docks (a note or chat pinned beside the page) opens a column instead.
+  const dockedNote = useNoteDockStore((s) => s.item);
+  useEffect(() => {
+    if (!dockedNote) return;
+    useWorkspaceStore.getState().open(dockedNote.href, { beside: true, max });
+    useNoteDockStore.getState().close();
+  }, [dockedNote, max]);
+  const dockedChat = useChatDockStore((s) => s.conversationId);
+  useEffect(() => {
+    if (!dockedChat) return;
+    useWorkspaceStore.getState().open(`/chats/${dockedChat}`, { beside: true, max });
+    useChatDockStore.getState().close();
+  }, [dockedChat, max]);
+
+  // Which frames are loaded: the visible tabs, then the ones used most recently this session.
+  const [sessionStart] = useState(() => Date.now());
+  const live = useMemo(() => {
+    const visible = new Set(groups.map((g) => g.activeId).filter((id): id is string => !!id));
+    const recent = panes
+      .flatMap((p) => p.tabs)
+      .filter((t) => !visible.has(t.id) && (t.touchedAt ?? 0) >= sessionStart)
+      .sort((x, y) => (y.touchedAt ?? 0) - (x.touchedAt ?? 0))
+      .slice(0, Math.max(0, MAX_LIVE_FRAMES - visible.size))
+      .map((t) => t.id);
+    return new Set([...visible, ...recent]);
+  }, [groups, panes, sessionStart]);
+
+  const notes = useNotesStore((s) => s.notes);
+  const conversations = useChatStore((s) => s.conversations);
+  const history = useNavigationHistoryStore((s) => s.entries);
+  const sources = useMemo(() => ({ notes, conversations, history }), [notes, conversations, history]);
+  const describe = useCallback(
+    (tab: WorkspaceTab) => describeHref(tab.href, sources, tab.reportedTitle && cleanDocumentTitle(tab.reportedTitle)),
+    [sources]
+  );
+
+  const startDrag = (index: number, event: React.PointerEvent) => {
+    event.preventDefault();
+    const host = (event.currentTarget as HTMLElement).parentElement!;
+    const els = [...host.querySelectorAll<HTMLElement>("[data-pane]")];
+    const left = els[index - 1];
+    const right = els[index];
+    if (!left || !right) return;
+    const a = groups[index - 1].pane;
+    const b = groups[index].pane;
+    const widthA = left.offsetWidth;
+    const widthB = right.offsetWidth;
+    const total = widthA + widthB;
+    const sum = a.weight + b.weight;
+    const startX = event.clientX;
+    host.dataset.dragging = "";
+    let weights = { [a.id]: a.weight, [b.id]: b.weight };
+    const move = (e: PointerEvent) => {
+      const dx = Math.max(-widthA + 240, Math.min(widthB - 240, e.clientX - startX));
+      const wa = ((widthA + dx) / total) * sum;
+      weights = { [a.id]: wa, [b.id]: sum - wa };
+      left.style.flexGrow = String(wa);
+      right.style.flexGrow = String(sum - wa);
+    };
+    const up = () => {
+      delete host.dataset.dragging;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      useWorkspaceStore.getState().setWeights(weights);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  if (!ready) return <WorkspaceSkeleton />;
+
+  return (
+    <div className="flex min-h-0 flex-1 data-[dragging]:select-none data-[dragging]:[&_iframe]:pointer-events-none">
+      {groups.map((group, index) => (
+        <PaneColumn
+          key={group.pane.id}
+          group={group}
+          index={index}
+          live={live}
+          loaded={loaded}
+          describe={describe}
+          frames={frames}
+          onDividerDown={startDrag}
+          onTabEnter={openPopoverSoon}
+          onTabLeave={closePopoverSoon}
+          onCloseNow={closePopoverNow}
+          max={max}
+        />
+      ))}
+      <TabLayoutPopover
+        state={popover}
+        groups={groups.map((g) => ({ paneId: g.pane.id, tabIds: g.tabs.map((t) => t.id) }))}
+        max={max}
+        paneCount={panes.length}
+        titleOf={(id) => {
+          const tab = panes.flatMap((p) => p.tabs).find((t) => t.id === id);
+          return tab ? describe(tab).title : "";
+        }}
+        onClose={closePopoverNow}
+        onEnter={keepPopover}
+        onLeave={closePopoverSoon}
+      />
+    </div>
+  );
+}
+
+function WorkspaceSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-1 flex-col">
+      <div className="flex h-10 items-end gap-1 border-b border-border bg-surface px-2">
+        <Skeleton className="h-8 w-36 rounded-t-md" />
+        <Skeleton className="h-8 w-28 rounded-t-md" />
+      </div>
+    </div>
+  );
+}
+
+function PaneColumn({
+  group,
+  index,
+  live,
+  loaded,
+  describe,
+  frames,
+  onDividerDown,
+  onTabEnter,
+  onTabLeave,
+  onCloseNow,
+  max,
+}: {
+  group: Group;
+  index: number;
+  live: Set<string>;
+  loaded: Set<string>;
+  describe: (tab: WorkspaceTab) => { title: string; kind: TabKind };
+  frames: React.MutableRefObject<Map<string, HTMLIFrameElement>>;
+  onDividerDown: (index: number, event: React.PointerEvent) => void;
+  onTabEnter: (state: PopoverState) => void;
+  onTabLeave: () => void;
+  onCloseNow: () => void;
+  max: number;
+}) {
+  const { pane, tabs, activeId, active } = group;
+  const store = useWorkspaceStore.getState;
+  const enter = (tab: WorkspaceTab, element: HTMLElement) =>
+    onTabEnter({ tabId: tab.id, paneId: pane.id, rect: element.getBoundingClientRect() });
+
+  return (
+    <>
+      {index > 0 && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          onPointerDown={(e) => onDividerDown(index, e)}
+          className="relative z-10 w-1.5 shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-inset-x-1 hover:bg-primary"
+        />
+      )}
+      <section
+        data-pane
+        style={{ flexGrow: pane.weight }}
+        onPointerDownCapture={() => store().focusPane(pane.id)}
+        className="flex min-w-0 flex-1 basis-0 flex-col bg-background"
+      >
+        <div
+          role="tablist"
+          className={cn(
+            "flex h-10 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border bg-surface px-1.5 no-scrollbar",
+            active && "shadow-[inset_0_-2px_0_var(--primary)]"
+          )}
+        >
+          {tabs.map((tab) => {
+            const { title, kind } = describe(tab);
+            const Icon = KIND_ICON[kind];
+            const selected = tab.id === activeId;
+            return (
+              <div
+                key={tab.id}
+                role="tab"
+                aria-selected={selected}
+                tabIndex={0}
+                onClick={() => {
+                  onCloseNow();
+                  store().activate(tab.id);
+                }}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && store().activate(tab.id)}
+                onMouseDown={(e) => e.button === 1 && (e.preventDefault(), store().close(tab.id))}
+                onMouseEnter={(e) => enter(tab, e.currentTarget)}
+                onMouseLeave={onTabLeave}
+                className={cn(
+                  "group flex h-8 max-w-[11.5rem] min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-[10px] pr-1.5 pl-2.5 text-[12.5px] transition-colors",
+                  selected ? "bg-background text-foreground" : "text-muted-foreground hover:bg-secondary"
+                )}
+              >
+                <Icon className="size-3.5 shrink-0" />
+                <span className="truncate">{title}</span>
+                <button
+                  type="button"
+                  aria-label={`Fechar ${title}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    store().close(tab.id);
+                  }}
+                  className="flex size-[18px] shrink-0 items-center justify-center rounded-md opacity-60 transition hover:bg-foreground/10 hover:opacity-100"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            );
+          })}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Nova aba"
+            title="Nova aba — abre a pasta raiz"
+            className="mb-0.5 size-7 shrink-0"
+            onClick={() => store().open("/notes", { newTab: true, max })}
+          >
+            <Plus className="size-4" />
+          </Button>
+        </div>
+
+        <div className="relative min-h-0 flex-1">
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeId;
+            const isLive = live.has(tab.id) || isActive;
+            if (!isLive) return null;
+            return (
+              <div key={`${tab.id}:${tab.navKey}`} className={cn("absolute inset-0", !isActive && "hidden")}>
+                <iframe
+                  ref={(el) => {
+                    if (el) frames.current.set(tab.id, el);
+                    else frames.current.delete(tab.id);
+                  }}
+                  src={tab.src}
+                  title={describe(tab).title}
+                  className="size-full border-0"
+                />
+                {!loaded.has(tab.id) && <FrameSkeleton />}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function FrameSkeleton() {
+  return (
+    <div aria-hidden className="absolute inset-0 z-10 flex flex-col bg-background">
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
+        <Skeleton className="h-7 w-16 rounded-md" />
+        <div className="ml-auto flex gap-2">
+          <Skeleton className="size-7 rounded-md" />
+          <Skeleton className="size-7 rounded-md" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-3 px-6 pt-8">
+        <Skeleton className="h-8 w-3/4 rounded-md" />
+        {[100, 94, 88, 97, 70].map((w, i) => (
+          <Skeleton key={i} className="h-3.5 rounded-md" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+

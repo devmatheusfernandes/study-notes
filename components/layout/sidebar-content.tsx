@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Book, BookText, FileText, PanelLeftClose, PanelLeftOpen, PanelRight, Settings, Trash2 } from "lucide-react";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
 import { useNoteDockStore } from "@/lib/store/note-dock-store";
@@ -13,6 +12,7 @@ import { usePendingSyncCount } from "@/lib/store/notes-store";
 import { useFolderViewStore } from "@/lib/store/folder-view-store";
 import { useDeviceStore, useIsMobile } from "@/hooks/ui/use-device";
 import { ChatList } from "@/components/chat/chat-list";
+import { useCurrentPathname } from "@/components/workspace/use-shell-mode";
 import { InstallNudgeCard } from "./install-nudge-card";
 import { UpdateNudgeCard } from "./update-nudge-card";
 import { SyncStatusCard } from "./sync-status-card";
@@ -89,7 +89,7 @@ function RecentOpened({ onNavigate }: { onNavigate?: () => void }) {
   const hidden = useHiddenNoteIds();
   const dock = useNoteDockStore((s) => s.dock);
   const dockedId = useNoteDockStore((s) => s.item?.id);
-  const pathname = usePathname();
+  const pathname = useCurrentPathname();
   const isMobile = useIsMobile();
   // One entry on phones — three pushed the trash and settings links off screen.
   const recent = entries.filter((e) => !hidden.has(e.id)).slice(0, isMobile ? 1 : 3);
@@ -150,7 +150,7 @@ function RecentOpened({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse }: SidebarContentProps) {
-  const pathname = usePathname();
+  const pathname = useCurrentPathname();
   const pendingCount = usePendingSyncCount();
   const isOnline = useDeviceStore((s) => s.isOnline);
   const isMobile = useIsMobile();
