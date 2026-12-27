@@ -135,14 +135,13 @@ const serwist = new Serwist({
         url: "/notes-offline",
         matcher({ request }) {
           const { pathname } = new URL(request.url);
-          // "iframe": a workspace tab (components/workspace/) loads its page as a frame, not a document.
-          return (request.destination === "document" || request.destination === "iframe") && /^\/notes\/[^/]+$/.test(pathname);
+          return request.destination === "document" && /^\/notes\/[^/]+$/.test(pathname);
         },
       },
       {
         url: "/offline",
         matcher({ request }) {
-          return request.destination === "document" || request.destination === "iframe";
+          return request.destination === "document";
         },
       },
     ],

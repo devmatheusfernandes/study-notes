@@ -8,7 +8,6 @@ import { useNotesStore, usePendingSyncCount } from "@/lib/store/notes-store";
 import { useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { OFFLINE_INVENTORY_CHANGED_EVENT } from "@/lib/offline/inventory-events";
 import { publishInventory } from "@/lib/offline/device-inventory";
-import { isFramed } from "@/lib/store/frame-utils";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 const STANDALONE_QUERY = "(display-mode: standalone)";
@@ -42,8 +41,6 @@ export function DeviceListener() {
   // device): shortly after the app opens, whenever a download is added or removed,
   // and when the connection comes back.
   useEffect(() => {
-    // A workspace tab (iframe) leaves this to the top window: one report per device.
-    if (isFramed()) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const schedule = (delay: number) => {
       if (timer) clearTimeout(timer);
@@ -63,12 +60,8 @@ export function DeviceListener() {
   }, []);
 
   useEffect(() => {
-    // A workspace tab (iframe) mirrors connectivity but leaves replaying the outboxes
-    // and refreshing shared lists to the top window — otherwise N frames would all do it.
-    const framed = isFramed();
     const goOnline = () => {
       setIsOnline(true);
-      if (framed) return;
       void useNotesStore.getState().syncPendingOps();
       void useJwOutbox.getState().sync();
       // Shares can change from the other side at any time; also purges revoked ones from this device.
@@ -81,13 +74,13 @@ export function DeviceListener() {
     // test/automation network emulation) cases where the 'online' event
     // doesn't fire reliably: re-check whenever the tab regains focus.
     const recheckOnFocus = () => {
-      if (navigator.onLine && !framed) goOnline();
+      if (navigator.onLine) goOnline();
     };
 
     setIsOnline(navigator.onLine);
     // Catches drafts left queued from a previous session (tab closed while offline).
-    if (navigator.onLine && !framed) void useNotesStore.getState().syncPendingOps();
-    if (navigator.onLine && !framed) void useJwOutbox.getState().sync();
+    if (navigator.onLine) void useNotesStore.getState().syncPendingOps();
+    if (navigator.onLine) void useJwOutbox.getState().sync();
 
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
@@ -99,7 +92,6 @@ export function DeviceListener() {
     // still syncs within a few seconds of connectivity actually returning,
     // instead of sitting there until the next manual interaction.
     const poll = setInterval(() => {
-      if (framed) return;
       if (navigator.onLine && Object.keys(useNotesStore.getState().pendingOps).length > 0) {
         void useNotesStore.getState().syncPendingOps();
       }
@@ -137,7 +129,7 @@ export function DeviceListener() {
   // already-computed signal (also shown in sidebar-content.tsx's status
   // card), not a fabricated use case for a feature that normally needs push.
   useEffect(() => {
-    if (!("setAppBadge" in navigator) || isFramed()) return;
+    if (!("setAppBadge" in navigator)) return;
     try {
       if (pendingSyncCount > 0) void navigator.setAppBadge(pendingSyncCount);
       else void navigator.clearAppBadge();
