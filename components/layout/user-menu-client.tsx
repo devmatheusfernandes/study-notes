@@ -15,11 +15,13 @@ import { signOutAndWipeLocalData } from "@/lib/sign-out-client";
 
 interface UserMenuClientProps {
   email?: string;
-  /** A smaller avatar, for the workspace's tab bar. */
+  /** A smaller avatar. */
   compact?: boolean;
+  /** Where the menu opens relative to the avatar — "top" from the foot of the sidebar. */
+  side?: "top" | "bottom" | "right";
 }
 
-export function UserMenuClient({ email, compact }: UserMenuClientProps) {
+export function UserMenuClient({ email, compact, side }: UserMenuClientProps) {
   const router = useRouter();
   const initial = email?.[0]?.toUpperCase() ?? "?";
 
@@ -38,7 +40,7 @@ export function UserMenuClient({ email, compact }: UserMenuClientProps) {
           {initial}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent align={side ? "start" : "end"} side={side} className="min-w-56">
         <DropdownMenuLabel className="flex items-center gap-2 font-normal text-muted-foreground">
           <User className="size-3.5" />
           <span className="truncate">{email ?? "Minha conta"}</span>

@@ -8,7 +8,8 @@ import { SIDEBAR_NAV_ITEMS } from "./sidebar-nav-items";
 import { usePendingSyncCount } from "@/lib/store/notes-store";
 import { useFolderViewStore } from "@/lib/store/folder-view-store";
 import { useDeviceStore } from "@/hooks/ui/use-device";
-import { useCurrentPathname } from "@/components/workspace/use-shell-mode";
+import { useCurrentPathname, useShellMode } from "@/components/workspace/use-shell-mode";
+import { ShellUserMenu } from "@/components/workspace/shell-user-menu";
 import { InstallNudgeCard } from "./install-nudge-card";
 import { UpdateNudgeCard } from "./update-nudge-card";
 import { SyncStatusCard } from "./sync-status-card";
@@ -79,6 +80,7 @@ function NavLink({
 
 export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse }: SidebarContentProps) {
   const pathname = useCurrentPathname();
+  const inWorkspace = useShellMode() === "workspace";
   const pendingCount = usePendingSyncCount();
   const isOnline = useDeviceStore((s) => s.isOnline);
 
@@ -163,6 +165,12 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
             active={pathname === "/settings" || pathname.startsWith("/settings/")}
             onNavigate={onNavigate}
           />
+          {/* On desktop the workspace's tab bar has no room for the account: it lives here. */}
+          {inWorkspace && (
+            <div className={cn("flex px-3", collapsed && "justify-center px-0")}>
+              <ShellUserMenu showEmail={!collapsed} side="top" />
+            </div>
+          )}
         </div>
       </div>
     </TooltipProvider>

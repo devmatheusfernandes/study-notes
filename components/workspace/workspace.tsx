@@ -13,7 +13,6 @@ import { PARKED_PATH, cleanDocumentTitle, describeHref, isShellRoute, isTabRoute
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchStore } from "@/lib/store/search-store";
-import { ShellUserMenu } from "./shell-user-menu";
 import { SearchButton } from "./search-button";
 import { cn } from "@/lib/utils";
 import { useMaxColumns } from "./use-shell-mode";
@@ -295,7 +294,6 @@ export function Workspace() {
           onTabLeave={closePopoverSoon}
           onCloseNow={closePopoverNow}
           max={max}
-          isLastColumn={index === groups.length - 1}
           searchPlaceholder={group.active ? searchPlaceholder : null}
         />
       ))}
@@ -339,12 +337,10 @@ function PaneColumn({
   onTabLeave,
   onCloseNow,
   max,
-  isLastColumn,
   searchPlaceholder,
 }: {
   group: Group;
   index: number;
-  isLastColumn: boolean;
   /** Set on the focused column when its page is a searchable list: the search box shown in the bar. */
   searchPlaceholder: string | null;
   live: Set<string>;
@@ -383,11 +379,11 @@ function PaneColumn({
             The underline is the bar's own border, so a hovered tab can't paint over it. */}
         <div
           className={cn(
-            "flex h-10 shrink-0 items-stretch gap-1.5 border-b-2 bg-surface pr-1.5 pl-1",
+            "flex h-9 shrink-0 items-stretch gap-1 border-b-2 bg-surface pr-1.5",
             active ? "border-primary" : "border-border"
           )}
         >
-          <div role="tablist" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto no-scrollbar">
+          <div role="tablist" className="flex min-w-0 flex-1 items-stretch gap-px overflow-x-auto no-scrollbar">
             {tabs.map((tab) => {
               const { title, kind } = describe(tab);
               const Icon = KIND_ICON[kind];
@@ -407,7 +403,7 @@ function PaneColumn({
                   onMouseEnter={(e) => enter(tab, e.currentTarget)}
                   onMouseLeave={onTabLeave}
                   className={cn(
-                    "group flex h-7 max-w-[10rem] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-t-lg pr-1 pl-2 text-xs transition-colors",
+                    "group flex h-full max-w-[10rem] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-t-[5px] pr-1 pl-2 text-xs transition-colors",
                     selected
                       ? cn("font-medium text-primary-foreground", active ? "bg-primary" : "bg-primary/70")
                       : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -438,7 +434,7 @@ function PaneColumn({
               size="icon"
               aria-label="Nova aba"
               title="Nova aba — abre a pasta raiz"
-              className="mb-0.5 size-6 shrink-0"
+              className="my-auto ml-0.5 size-6 shrink-0 rounded-[5px]"
               onClick={() => store().open("/notes", { newTab: true, max })}
             >
               <Plus className="size-3.5" />
@@ -446,7 +442,6 @@ function PaneColumn({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {searchPlaceholder && <SearchButton placeholder={searchPlaceholder} />}
-            {isLastColumn && <ShellUserMenu />}
           </div>
         </div>
 
