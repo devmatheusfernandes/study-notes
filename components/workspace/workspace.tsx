@@ -140,6 +140,11 @@ export function Workspace() {
       if (url.origin !== window.location.origin || !isTabRoute(url.pathname)) return;
       event.preventDefault();
       event.stopPropagation();
+      // "Início" from settings/trash/library is just "take me back": the tabs are still there.
+      if (url.pathname === "/notes" && !url.search && !showsWorkspace(window.location.pathname) && useWorkspaceStore.getState().panes.some((p) => p.tabs.length > 0)) {
+        showWorkspace();
+        return;
+      }
       useWorkspaceStore.getState().open(url.pathname + url.search, { newTab: event.ctrlKey || event.metaKey, max });
       showWorkspace();
     };
