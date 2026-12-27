@@ -7,8 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { SIDEBAR_NAV_ITEMS } from "./sidebar-nav-items";
 import { usePendingSyncCount } from "@/lib/store/notes-store";
 import { useFolderViewStore } from "@/lib/store/folder-view-store";
-import { useDeviceStore, useIsMobile } from "@/hooks/ui/use-device";
-import { ChatList } from "@/components/chat/chat-list";
+import { useDeviceStore } from "@/hooks/ui/use-device";
 import { useCurrentPathname } from "@/components/workspace/use-shell-mode";
 import { InstallNudgeCard } from "./install-nudge-card";
 import { UpdateNudgeCard } from "./update-nudge-card";
@@ -82,7 +81,6 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
   const pathname = useCurrentPathname();
   const pendingCount = usePendingSyncCount();
   const isOnline = useDeviceStore((s) => s.isOnline);
-  const isMobile = useIsMobile();
 
   const toggleButton = onToggleCollapse && (
     <Tooltip>
@@ -144,16 +142,6 @@ export function SidebarContent({ collapsed = false, onNavigate, onToggleCollapse
             />
           ))}
         </nav>
-
-        {!collapsed && (
-          <div className="flex flex-col gap-1.5">
-            <span className="px-1 font-mono text-[9.5px] font-medium tracking-[0.09em] text-muted-foreground">
-              CONVERSAS RECENTES
-            </span>
-            <ChatList compact maxItems={isMobile ? 1 : 3} onNavigate={onNavigate} />
-          </div>
-        )}
-
 
         <div className="mt-auto flex flex-col gap-3">
           {!collapsed && <SyncStatusCard isOnline={isOnline} pendingCount={pendingCount} />}

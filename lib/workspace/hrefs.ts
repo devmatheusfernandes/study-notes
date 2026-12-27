@@ -1,6 +1,22 @@
 /** Which app routes can live in a workspace tab, and how a tab is named and de-duplicated. */
 
-const TAB_ROUTES = ["/notes", "/bible", "/chats", "/settings", "/trash", "/archived", "/docs", "/jwlibrary"];
+// Settings, the trash and the personal study library are ordinary pages of the whole window, not tabs.
+const TAB_ROUTES = ["/notes", "/bible", "/chats", "/archived", "/docs"];
+
+/** Pages of the whole window that a tab's page can ask the shell to open. */
+export const SHELL_ROUTES = ["/settings", "/trash", "/jwlibrary"];
+
+export function isShellRoute(pathname: string): boolean {
+  return SHELL_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));
+}
+
+/** The address the shell parks itself at while the workspace is showing. */
+export const PARKED_PATH = "/workspace";
+
+/** Whether the workspace (rather than an ordinary page) is what the shell shows at `pathname`. */
+export function showsWorkspace(pathname: string): boolean {
+  return pathname === PARKED_PATH || isTabRoute(pathname);
+}
 
 /** Routes shown in a tab. Auth pages, API routes and the offline shell never are. */
 export function isTabRoute(pathname: string): boolean {
