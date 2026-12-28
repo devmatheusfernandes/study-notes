@@ -41,7 +41,7 @@ export function Sidebar() {
           <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
           <Drawer.Content
             aria-describedby={undefined}
-            className="fixed inset-y-0 left-0 z-50 flex h-full w-[260px] max-w-[82vw] flex-col overflow-y-auto bg-sidebar p-5 pt-[max(1.25rem,env(safe-area-inset-top))] outline-none"
+            className="fixed inset-y-0 left-0 z-50 flex h-full w-[260px] max-w-[82vw] flex-col overflow-y-auto bg-sidebar p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none"
           >
             <Drawer.Title className="sr-only">Menu</Drawer.Title>
             <SidebarContent onNavigate={closeMobile} />

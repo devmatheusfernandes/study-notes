@@ -11,7 +11,6 @@ import { mergeHighlightRange } from "@/lib/highlight-merge";
 import { notify } from "@/components/ui/toaster";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { SidebarToggleButton } from "@/components/layout/sidebar-toggle-button";
-import { UserMenuClient } from "@/components/layout/user-menu-client";
 import { useNavigationHistoryStore } from "@/lib/store/navigation-history-store";
 import { loadBibleChapterVerses } from "@/lib/offline/bible-offline";
 import { primaryBibleMarkIdentity } from "@/lib/bible/mark-identity";
@@ -73,7 +72,6 @@ interface BibleReaderProps {
   initialVerse?: number | null;
   /** From ?pub=/?doc= — a global publication's article to open straight away (an excerpt's "Abrir publicação" elsewhere in the app links here). */
   initialPublication?: { symbol: GlobalPublicationSymbol; documentId: number | null } | null;
-  userEmail?: string;
 }
 
 type BibleScreen = "books" | "chapters" | "reading" | "search" | "appendix" | "publication";
@@ -95,7 +93,6 @@ interface BibleTopHeaderProps {
   nextDisabled?: boolean;
   /** Text the header's speed-reader button reads (HTML); no button when empty. */
   rsvpHtml?: string | null;
-  userEmail?: string;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   onSearchSubmit: () => void;
@@ -104,12 +101,10 @@ interface BibleTopHeaderProps {
 
 /**
  * The one sticky header row for all three /bible screens — BibleReader owns
- * this itself (SidebarToggleButton + UserMenuClient reused directly) instead
+ * this itself (SidebarToggleButton reused directly) instead
  * of the shared components/layout/header.tsx, because that component's
  * title is static per-page while this one changes with the current
- * book/chapter (and UserMenu, the version Header uses, is an async Server
- * Component that can't be rendered from inside a Client Component — hence
- * UserMenuClient + the email passed down from app/(app)/bible/page.tsx).
+ * book/chapter.
  * Previously this was a second bar stacked below the shared Header's own
  * "Bíblia" title, which is the redundant double-header this replaces.
  */
@@ -126,7 +121,6 @@ function BibleTopHeader({
   prevDisabled,
   nextDisabled,
   rsvpHtml,
-  userEmail,
   searchQuery,
   onSearchQueryChange,
   onSearchSubmit,
@@ -199,7 +193,7 @@ function BibleTopHeader({
             aria-pressed={commentsOn}
             title={commentsOn ? "Ocultar notas ao lado do texto" : "Mostrar notas ao lado do texto"}
             className={cn(
-              "shrink-0 rounded-full p-2 transition-colors",
+              "shrink-0 rounded-full p-2 transition-colors max-md:hidden",
               commentsOn
                 ? "bg-primary/[0.18] text-accent"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -224,7 +218,6 @@ function BibleTopHeader({
             <Layers className="size-4" />
           </button>
         )}
-        <UserMenuClient email={userEmail} />
       </div>
     </header>
   );
@@ -253,7 +246,6 @@ function BibleReaderContent({
   initialChapter,
   initialVerse,
   initialPublication,
-  userEmail,
 }: BibleReaderProps) {
   const { primary } = useBibleLibrary();
   // The Bible every text below is read from (the wrapper above guarantees there is one).
@@ -977,7 +969,6 @@ function BibleReaderContent({
             title="Busca"
             onBack={exitSearch}
             backLabel="Sair da busca"
-            userEmail={userEmail}
             {...searchHeaderProps}
           />
           <BibleSearchResults
@@ -1031,7 +1022,6 @@ function BibleReaderContent({
               rsvpHtml={rsvpHtml}
               onBack={() => setScreen(returnScreenRef.current)}
               backLabel="Voltar"
-              userEmail={userEmail}
               {...searchHeaderProps}
             />
             {bibleTabStrip}
@@ -1055,7 +1045,7 @@ function BibleReaderContent({
         onOpenBibleVerse={(refBookOrder, refChapter, refVerse) => enterReading(refBookOrder, refChapter, refVerse)}
         renderHeader={(title, onBack) => (
           <>
-            <BibleTopHeader title={title} onBack={onBack} backLabel="Voltar" userEmail={userEmail} {...searchHeaderProps} />
+            <BibleTopHeader title={title} onBack={onBack} backLabel="Voltar" {...searchHeaderProps} />
             {bibleTabStrip}
           </>
         )}
@@ -1066,7 +1056,7 @@ function BibleReaderContent({
   if (screen === "books" || screen === "appendix" || screen === "publication") {
     return (
       <>
-        <BibleTopHeader title="Bíblia" userEmail={userEmail} {...searchHeaderProps} />
+        <BibleTopHeader title="Bíblia" {...searchHeaderProps} />
         {bibleTabStrip}
         <BibleBookGrid books={books} onSelectBook={pickBook} />
       </>
@@ -1076,7 +1066,7 @@ function BibleReaderContent({
   if (screen === "chapters") {
     return (
       <>
-        <BibleTopHeader title="Bíblia" userEmail={userEmail} {...searchHeaderProps} />
+        <BibleTopHeader title="Bíblia" {...searchHeaderProps} />
         <BibleChapterGrid
           bookName={currentBook?.book ?? ""}
           bookOrder={bookOrder}
@@ -1104,7 +1094,6 @@ function BibleReaderContent({
           onNextChapter={goToNextChapter}
           prevDisabled={isFirstChapter}
           nextDisabled={isLastChapter}
-          userEmail={userEmail}
           {...searchHeaderProps}
         />
 

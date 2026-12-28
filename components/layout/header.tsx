@@ -1,7 +1,6 @@
 import { SidebarToggleButton } from "./sidebar-toggle-button";
 //import { HeaderActions } from "./header-actions";
 import { HeaderSearchInput } from "./header-search-input";
-import { UserMenu } from "./user-menu";
 //import { AssistantToggleButton } from "@/components/assistant/assistant-toggle-button";
 
 interface HeaderProps {
@@ -30,11 +29,8 @@ export function Header({
         <h1 className="min-w-0 flex-1 truncate font-heading text-lg tracking-tight">{title}</h1>
       )}
 
-      <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        {/* {showActions && <HeaderActions />}
-        < AssistantToggleButton /> */}
-        <UserMenu />
-      </div>
+      {/* {showActions && <HeaderActions />}
+      < AssistantToggleButton /> */}
     </header>
   );
 }

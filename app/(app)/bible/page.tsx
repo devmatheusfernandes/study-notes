@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
 import { BibleReader } from "@/components/content/bible-reader";
 import { isGlobalPublicationSymbol } from "@/lib/jwpub/global-publication-link";
 
@@ -23,23 +22,12 @@ export default async function BiblePage({ searchParams }: BiblePageProps) {
     ? { symbol: params.pub, documentId: Number.isFinite(docParam) ? docParam : null }
     : null;
 
-  // BibleReader owns its whole header (its title changes with the current
-  // book/chapter, unlike the shared <Header>'s static title) — so the user's
-  // email is fetched here and passed down instead of rendering the shared
-  // <Header>, whose UserMenu is an async Server Component and can't be
-  // rendered from inside a Client Component.
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   return (
     <BibleReader
       initialBookOrder={initialBookOrder}
       initialChapter={initialChapter}
       initialVerse={initialVerse}
       initialPublication={initialPublication}
-      userEmail={user?.email}
     />
   );
 }

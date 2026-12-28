@@ -19,9 +19,10 @@ interface UserMenuClientProps {
   compact?: boolean;
   /** Where the menu opens relative to the avatar — "top" from the foot of the sidebar. */
   side?: "top" | "bottom" | "right";
+  onNavigate?: () => void;
 }
 
-export function UserMenuClient({ email, compact, side }: UserMenuClientProps) {
+export function UserMenuClient({ email, compact, side, onNavigate }: UserMenuClientProps) {
   const router = useRouter();
   const initial = email?.[0]?.toUpperCase() ?? "?";
 
@@ -31,7 +32,6 @@ export function UserMenuClient({ email, compact, side }: UserMenuClientProps) {
         <button
           type="button"
           aria-label="Menu do usuário"
-          data-account-control=""
           className={cn(
             "flex shrink-0 items-center justify-center rounded-full bg-primary font-heading text-primary-foreground",
             compact ? "size-7 text-xs" : "size-9 text-sm"
@@ -46,7 +46,12 @@ export function UserMenuClient({ email, compact, side }: UserMenuClientProps) {
           <span className="truncate">{email ?? "Minha conta"}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => router.push("/settings")}>
+        <DropdownMenuItem
+          onSelect={() => {
+            onNavigate?.();
+            router.push("/settings");
+          }}
+        >
           <Settings className="size-4" />
           Configurações
         </DropdownMenuItem>

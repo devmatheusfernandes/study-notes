@@ -611,9 +611,8 @@ html[data-immersive] [data-app-sidebar] {
 }
 
 /* A workspace tab is the page alone (components/workspace/): no sidebar to open, and the search box,
-   history and avatar live once in the workspace's tab bar instead of in every page's header. */
+   and history live once in the workspace's tab bar instead of in every page's header. */
 html[data-framed] [aria-label="Abrir menu"],
-html[data-framed] [data-account-control],
 html[data-framed] [data-header-search] {
   display: none;
 }

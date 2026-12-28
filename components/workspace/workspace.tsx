@@ -267,14 +267,16 @@ export function Workspace() {
     const widthA = left.offsetWidth;
     const widthB = right.offsetWidth;
     const total = widthA + widthB;
-    const sum = a.weight + b.weight;
+    // Every column's share as drawn, so what is saved stays on one scale.
+    const drawn = Object.fromEntries(groups.map((g, i) => [g.pane.id, Number(els[i].style.flexGrow)]));
+    const sum = drawn[a.id] + drawn[b.id];
     const startX = event.clientX;
     host.dataset.dragging = "";
-    let weights = { [a.id]: a.weight, [b.id]: b.weight };
+    let weights = drawn;
     const move = (e: PointerEvent) => {
       const dx = Math.max(-widthA + 240, Math.min(widthB - 240, e.clientX - startX));
       const wa = ((widthA + dx) / total) * sum;
-      weights = { [a.id]: wa, [b.id]: sum - wa };
+      weights = { ...drawn, [a.id]: wa, [b.id]: sum - wa };
       left.style.flexGrow = String(wa);
       right.style.flexGrow = String(sum - wa);
     };
@@ -290,6 +292,11 @@ export function Workspace() {
 
   if (!ready) return <WorkspaceSkeleton />;
 
+  // The stored weights only mean something relative to each other: they are scaled to add
+  // up to the number of columns, because flex-grow totalling less than 1 leaves space empty
+  // (a column left alone after a resize would keep its half of the window).
+  const totalWeight = groups.reduce((sum, g) => sum + g.pane.weight, 0);
+
   return (
     <div className="flex min-h-0 flex-1 data-[dragging]:select-none data-[dragging]:[&_iframe]:pointer-events-none">
       {groups.map((group, index) => (
@@ -297,6 +304,7 @@ export function Workspace() {
           key={group.pane.id}
           group={group}
           index={index}
+          grow={(group.pane.weight * groups.length) / totalWeight}
           live={live}
           loaded={loaded}
           describe={describe}
@@ -340,6 +348,7 @@ function WorkspaceSkeleton() {
 function PaneColumn({
   group,
   index,
+  grow,
   live,
   loaded,
   describe,
@@ -353,6 +362,8 @@ function PaneColumn({
 }: {
   group: Group;
   index: number;
+  /** The column's share of the width. */
+  grow: number;
   /** Set on the focused column when its page is a searchable list: the search box shown in the bar. */
   searchPlaceholder: string | null;
   live: Set<string>;
@@ -382,7 +393,7 @@ function PaneColumn({
       )}
       <section
         data-pane
-        style={{ flexGrow: pane.weight }}
+        style={{ flexGrow: grow }}
         onPointerDownCapture={() => store().focusPane(pane.id)}
         className="flex min-w-0 flex-1 basis-0 flex-col bg-background"
       >
