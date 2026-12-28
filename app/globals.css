@@ -85,14 +85,14 @@
   /* Brighter than --primary on purpose (see above); the colour theme overrides these two. */
   --bible-tint-a: #c2662c;
   --bible-tint-b: #e0874a;
-  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 14%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 24%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 34%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--bible-tint-b) 16%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--bible-tint-b) 27%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--bible-tint-b) 38%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--bible-tint-b) 49%, var(--background));
+  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
 
   --radius: 1.25rem;
 }
@@ -151,14 +151,14 @@
 
   /* Mixed from the theme's own tokens; every step stays at 5.2:1 or better
      against --foreground. */
-  --bible-pentateuch: color-mix(in oklab, var(--primary) 24%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--primary) 38%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--primary) 52%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--primary) 66%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--accent) 20%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--accent) 31%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--accent) 42%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--accent) 53%, var(--background));
+  --bible-pentateuch: color-mix(in oklab, var(--primary) 28%, var(--background));
+  --bible-historical: color-mix(in oklab, var(--primary) 56%, var(--background));
+  --bible-poetic: color-mix(in oklab, var(--primary) 42%, var(--background));
+  --bible-prophetic: color-mix(in oklab, var(--primary) 28%, var(--background));
+  --bible-gospels: color-mix(in oklab, var(--primary) 28%, var(--background));
+  --bible-acts: color-mix(in oklab, var(--primary) 56%, var(--background));
+  --bible-letters: color-mix(in oklab, var(--primary) 42%, var(--background));
+  --bible-revelation: color-mix(in oklab, var(--primary) 28%, var(--background));
 }
 
 /* Colour theme (Settings → Aparência → Cor do tema), independent of light/dark.
@@ -194,15 +194,15 @@
   --surface: #eee9f6; --surface-elevated: #fdfcff; --sidebar: #efeaf6; --glass: #fdfcff;
   --border: rgba(35, 29, 46, 0.14); --input: rgba(35, 29, 46, 0.18);
   --shadow: rgba(40, 25, 70, 0.16); --shadow-strong: rgba(40, 25, 70, 0.24);
-  /* Same ordering as dark, as tints of the accent. */
-  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 24%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 22%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 18%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 22%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 32%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 18%, var(--background));
+  /* Same pattern as dark, as tints of the accent. */
+  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
 }
 [data-accent="blue"] {
   --primary: #1a559c; --primary-foreground: #fffaf3;
@@ -216,15 +216,15 @@
   --surface: #e9eff7; --surface-elevated: #fbfdff; --sidebar: #ebf1f8; --glass: #fbfdff;
   --border: rgba(24, 34, 46, 0.14); --input: rgba(24, 34, 46, 0.18);
   --shadow: rgba(20, 40, 70, 0.16); --shadow-strong: rgba(20, 40, 70, 0.24);
-  /* Same ordering as dark, as tints of the accent. */
-  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 24%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 22%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 18%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 22%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 44%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 32%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 18%, var(--background));
+  /* Same pattern as dark, as tints of the accent. */
+  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
+  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
+  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
 }
 .dark[data-accent="amber"], .dark [data-accent="amber"] {
   --primary: #d98048; --primary-foreground: #1b1917;
@@ -242,15 +242,15 @@
   --muted: #26222e; --muted-foreground: #b4abc6;
   --surface: #1f1b26; --surface-elevated: #2d2836; --sidebar: #151219; --glass: #1f1c25;
   --border: rgba(237, 232, 247, 0.12); --input: rgba(237, 232, 247, 0.12);
-  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the letters, darker elsewhere. */
-  --bible-pentateuch: #413949;
-  --bible-historical: #6f6680;
-  --bible-poetic: #3e3548;
+  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the poetic books and the letters, darker elsewhere. */
+  --bible-pentateuch: #3b3345;
+  --bible-historical: #6c637d;
+  --bible-poetic: #52495f;
   --bible-prophetic: #3b3345;
-  --bible-gospels: #403847;
-  --bible-acts: #6f6680;
-  --bible-letters: #4d4559;
-  --bible-revelation: #3a3243;
+  --bible-gospels: #3b3345;
+  --bible-acts: #6c637d;
+  --bible-letters: #52495f;
+  --bible-revelation: #3b3345;
 }
 .dark[data-accent="blue"], .dark [data-accent="blue"] {
   --primary: #7db3ef; --primary-foreground: #1b1917;
@@ -263,15 +263,15 @@
   --muted: #1f262e; --muted-foreground: #a9b8ca;
   --surface: #1a2028; --surface-elevated: #28303a; --sidebar: #12161b; --glass: #1a1f26;
   --border: rgba(230, 238, 248, 0.12); --input: rgba(230, 238, 248, 0.12);
-  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the letters, darker elsewhere. */
-  --bible-pentateuch: #394049;
-  --bible-historical: #667180;
-  --bible-poetic: #353d48;
+  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the poetic books and the letters, darker elsewhere. */
+  --bible-pentateuch: #333b45;
+  --bible-historical: #5f6a79;
+  --bible-poetic: #48525f;
   --bible-prophetic: #333b45;
-  --bible-gospels: #383e47;
-  --bible-acts: #667180;
-  --bible-letters: #454e59;
-  --bible-revelation: #323943;
+  --bible-gospels: #333b45;
+  --bible-acts: #5f6a79;
+  --bible-letters: #48525f;
+  --bible-revelation: #333b45;
 }
 
 @theme inline {

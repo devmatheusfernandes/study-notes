@@ -9,6 +9,13 @@ import {
   BIBLE_DIVISION_LABELS,
   divisionForBook,
 } from "@/lib/bible/book-divisions";
+import { BIBLE_BOOK_NAMES_PT } from "@/lib/bible/parse-reference";
+
+// JW Library's tile measurements: the same 2px gap and 50px height at every width — only the
+// number of columns changes. Side by side the two testaments take 4 and 3 columns, tiles up to 200px.
+const GRID = "grid grid-cols-6 gap-0.5 @md:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]";
+const TILE = "aspect-square @md:aspect-auto @md:h-[50px]";
+const SECTIONS = "flex max-w-[1432px] flex-col gap-6 @4xl:flex-row @4xl:items-start @4xl:gap-[26px]";
 
 interface BibleBookGridProps {
   /** Fetched once by bible-reader.tsx and shared across all three screens — null while loading. */
@@ -18,6 +25,8 @@ interface BibleBookGridProps {
 
 function BookButton({ book, onClick }: { book: BibleBook; onClick: () => void }) {
   const division = divisionForBook(book.bookOrder);
+  // The short names JW Library shows ("1 Samuel", "Mateus"), not the Bible's own long titles.
+  const name = book.bookOrder === 19 ? "Salmos" : (BIBLE_BOOK_NAMES_PT[book.bookOrder] ?? book.book);
 
   return (
     <button
@@ -27,13 +36,14 @@ function BookButton({ book, onClick }: { book: BibleBook; onClick: () => void })
       // so it carries the meaning for anyone who can't tell the tints apart.
       title={`${book.book} — ${BIBLE_DIVISION_LABELS[division]}`}
       className={cn(
-        "flex aspect-square items-center justify-center px-2 py-2 text-center text-[12px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground sm:aspect-auto sm:min-h-14 sm:justify-start sm:px-3 sm:py-2.5 sm:text-left sm:text-[13px]",
+        "flex min-w-0 items-center justify-center overflow-hidden px-1 text-center text-[12px] leading-tight font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground @md:justify-start @md:px-2.5 @md:text-left @md:text-[13.5px]",
+        TILE,
         BIBLE_DIVISION_BG[division]
       )}
     >
-      {/* Short Portuguese abbreviation on narrow screens (dense grid, full name wouldn't fit); full name on wider ones, where there's room and it reads better — already in bible_verses.book, no extra data needed. */}
-      <span className="hidden sm:inline">{book.book}</span>
-      <span className="sm:hidden">{BIBLE_BOOK_ABBREVIATIONS_PT[book.bookOrder] ?? book.book.slice(0, 3)}</span>
+      {/* Short Portuguese abbreviation on narrow screens (dense grid, full name wouldn't fit); the name on wider ones. */}
+      <span className="hidden @md:inline">{name}</span>
+      <span className="@md:hidden">{BIBLE_BOOK_ABBREVIATIONS_PT[book.bookOrder] ?? book.book.slice(0, 3)}</span>
     </button>
   );
 }
@@ -44,7 +54,7 @@ export function BibleBookGrid({ books, onSelectBook }: BibleBookGridProps) {
   const newTestament = (books ?? []).filter((b) => b.bookOrder > OLD_TESTAMENT_MAX_BOOK_ORDER);
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-6 sm:px-6">
+    <div className="@container flex flex-col gap-6 px-4 py-6 sm:px-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <span className="font-mono text-[10px] tracking-[0.08em] text-muted-foreground">NWT</span>
@@ -54,36 +64,36 @@ export function BibleBookGrid({ books, onSelectBook }: BibleBookGridProps) {
       </div>
 
       {books === null ? (
-        <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
+        <div className={SECTIONS}>
           {[0, 1].map((section) => (
-            <div key={section} className="flex flex-1 flex-col gap-3">
+            <div key={section} className={cn("flex min-w-0 flex-col gap-3", section === 0 ? "@4xl:flex-[4]" : "@4xl:flex-[3]")}>
               <Skeleton className="h-3 w-40 rounded" />
-              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-4 sm:gap-2">
+              <div className={cn(GRID, section === 0 ? "@4xl:grid-cols-4" : "@4xl:grid-cols-3")}>
                 {Array.from({ length: section === 0 ? 39 : 27 }, (_, i) => (
-                  <Skeleton key={i} className="aspect-square rounded-none sm:aspect-auto sm:h-14" />
+                  <Skeleton key={i} className={cn("rounded-none", TILE)} />
                 ))}
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
-          <section className="flex flex-1 flex-col gap-3">
+        <div className={SECTIONS}>
+          <section className="flex min-w-0 flex-col gap-3 @4xl:flex-[4]">
             <h2 className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground">
               ESCRITURAS HEBRAICO-ARAMAICAS
             </h2>
-            <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-4 sm:gap-2">
+            <div className={cn(GRID, "@4xl:grid-cols-4")}>
               {oldTestament.map((book) => (
                 <BookButton key={book.bookOrder} book={book} onClick={() => onSelectBook(book.bookOrder)} />
               ))}
             </div>
           </section>
 
-          <section className="flex flex-1 flex-col gap-3">
+          <section className="flex min-w-0 flex-col gap-3 @4xl:flex-[3]">
             <h2 className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground">
               ESCRITURAS GREGAS CRISTÃS
             </h2>
-            <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-4 sm:gap-2">
+            <div className={cn(GRID, "@4xl:grid-cols-3")}>
               {newTestament.map((book) => (
                 <BookButton key={book.bookOrder} book={book} onClick={() => onSelectBook(book.bookOrder)} />
               ))}
