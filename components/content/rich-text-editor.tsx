@@ -125,8 +125,11 @@ function normalizeLinkHref(raw: string): string {
   return `https://${value}`;
 }
 
-function bubbleMenuShouldShow({ state }: { state: { selection: { empty: boolean } } }) {
-  return !state.selection.empty;
+// Only over selected text: a tapped image is a (non-empty) node selection, and
+// the formatting pill has nothing to do there but cover it.
+function bubbleMenuShouldShow({ state }: { state: Editor["state"] }) {
+  const { from, to, empty } = state.selection;
+  return !empty && state.doc.textBetween(from, to).length > 0;
 }
 
 /** Uploads an image to the note-images bucket and resolves to its public URL; throws with the server's message. */
