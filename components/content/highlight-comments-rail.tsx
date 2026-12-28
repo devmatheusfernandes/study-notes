@@ -1,25 +1,35 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import type { BibleVerseHighlight } from "@/app/(app)/jwlibrary-actions";
 import { JWLIBRARY_HIGHLIGHT_COLORS } from "@/lib/jwlibrary/constants";
 import { commentPreview } from "@/lib/notes/comment-preview";
 import { findTextRange } from "@/lib/jwlibrary/find-text-range";
 
-/** Width of a card, and the gap between the text column and it. */
+/** Widest a card gets, and the gap between the text column and the first one. */
 const CARD_WIDTH = 216;
 const GAP = 22;
 const STACK_GAP = 10;
+const COLUMN_GAP = 10;
+/** Narrowest a regular card gets: a margin that fits two of these shows cards side by side. */
+const MIN_CARD_WIDTH = 170;
+const MAX_COLUMNS = 3;
+/** Below `MIN_CARD_WIDTH` the margin only takes small notes; below this, nothing. */
+const MIN_TINY_WIDTH = 80;
+/** The round picture of a small note that has one. */
+const DOT_SIZE = 44;
+/** How far down a card must be pushed before the next column out is the better spot. */
+const COLUMN_PENALTY = 24;
 
 type Side = "left" | "right";
 /**
- * How much of a card is drawn. A card that has to sit far from its text (the
- * margin is crowded) gives up its cover and body first, so the margin never
- * becomes a wall of tall cards: full → compact (small cover, short text) →
- * mini (a line of text and a small rounded square).
+ * How much of a card is drawn. In a margin with room, a card that has to sit far
+ * from its text gives up its cover and body first (full → compact → mini). In a
+ * very narrow one there are only small notes: a round picture (`dot`) when the
+ * note has an image, else a few words (`chip`).
  */
-type Density = "full" | "compact" | "mini";
+type Density = "full" | "compact" | "mini" | "dot" | "chip";
 
 /** How far a card may sit from its text before it shrinks a step. */
 const COMPACT_AFTER_PX = 80;
@@ -27,10 +37,23 @@ const MINI_AFTER_PX = 260;
 
 /** What a card of each density takes before it has been measured. */
 function estimateHeight(density: Density, hasCover: boolean): number {
+  if (density === "dot") return DOT_SIZE;
+  if (density === "chip") return 56;
   if (density === "mini") return 52;
   if (density === "compact") return hasCover ? 118 : 74;
   return hasCover ? 232 : 112;
 }
+
+/** How a margin `room` px wide is split into columns of cards. */
+function columnsFor(room: number) {
+  if (room < MIN_TINY_WIDTH) return null;
+  if (room < MIN_CARD_WIDTH) return { count: 1, width: room, tiny: true };
+  const count = Math.min(MAX_COLUMNS, Math.floor((room + COLUMN_GAP) / (MIN_CARD_WIDTH + COLUMN_GAP)));
+  const width = Math.min(CARD_WIDTH, Math.floor((room - (count - 1) * COLUMN_GAP) / count));
+  return { count, width, tiny: false };
+}
+
+const heightKey = (id: string, density: Density, width: number) => `${id}:${density}:${width}`;
 
 interface HighlightCommentsRailProps {
   /** The element holding the verses — the notes' margin markers are read from it. */
@@ -61,6 +84,12 @@ interface Placement {
   /** Where the text it belongs to is — the card may sit lower than this. */
   anchor: Anchor;
   density: Density;
+  width: number;
+  /** Distance from the text column to the card. */
+  offset: number;
+  /** The same for the card once open, which may be wider and must stay on screen. */
+  openOffset: number;
+  openWidth: number;
   /** Position among the cards on its side — staggers the threads so they don't run along one another. */
   lane: number;
 }
@@ -68,15 +97,17 @@ interface Placement {
 /**
  * Notes as small cards in the margins beside their highlights: a cover image
  * on top (when the note has one), the highlighted text as the title and the
- * formatted note underneath. Both margins are used; a card goes to whichever
- * side leaves it closest to its text, cards that would overlap stack, and
- * crowded ones shrink (see `Density`).
+ * formatted note underneath. Both margins are used, each split into as many
+ * columns as fit, so notes on the same or nearby verses sit side by side; a card
+ * goes wherever it stays closest to its text, and crowded ones shrink (see
+ * `Density`). Opening a card never moves the others: it is drawn over them.
  *
- * Needs room: with no margin to spare (a phone, or a side panel open) it draws
- * nothing, and the square markers in the text stay the way in.
+ * Needs room: with no margin to spare (a phone) it draws nothing, and the square
+ * markers in the text stay the way in.
  */
 export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, labelFor, onEdit }: HighlightCommentsRailProps) {
-  const [sides, setSides] = useState<Side[]>([]);
+  /** Width of each margin, past the gap. */
+  const [rooms, setRooms] = useState({ left: 0, right: 0 });
   const [anchors, setAnchors] = useState<Record<string, Anchor>>({});
   const [width, setWidth] = useState(0);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -99,23 +130,20 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
 
     // The reading column is centred in its parent: whatever is left of it on
     // each side (minus the parent's padding) is the room for the cards.
-    const sidesNow: Side[] = [];
+    const roomsNow = { left: 0, right: 0 };
     const parent = wrapper.parentElement;
     if (parent) {
       const style = getComputedStyle(parent);
       const parentRect = parent.getBoundingClientRect();
       const wrapperRect = wrapper.getBoundingClientRect();
-      const needed = CARD_WIDTH + GAP;
-      const leftFree = wrapperRect.left - parentRect.left - parseFloat(style.paddingLeft || "0");
-      const rightFree = parentRect.right - parseFloat(style.paddingRight || "0") - wrapperRect.right;
-      if (leftFree >= needed) sidesNow.push("left");
-      if (rightFree >= needed) sidesNow.push("right");
-      setSides((prev) => (prev.join() === sidesNow.join() ? prev : [...sidesNow]));
+      roomsNow.left = Math.floor(wrapperRect.left - parentRect.left - parseFloat(style.paddingLeft || "0") - GAP);
+      roomsNow.right = Math.floor(parentRect.right - parseFloat(style.paddingRight || "0") - wrapperRect.right - GAP);
+      setRooms((prev) => (prev.left === roomsNow.left && prev.right === roomsNow.right ? prev : roomsNow));
     }
 
     const wrapperRect = wrapper.getBoundingClientRect();
     setWidth(Math.round(wrapperRect.width));
-    const active = sidesNow.length > 0;
+    const active = Math.max(roomsNow.left, roomsNow.right) >= MIN_TINY_WIDTH;
 
     const next: Record<string, Anchor> = {};
     for (const marker of container.querySelectorAll<HTMLElement>(".jwlibrary-note-marker")) {
@@ -189,44 +217,59 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
     // so the observers have to be re-attached to the new one.
   }, [containerRef, wrapperRef, measure, highlights, withNotes]);
 
-  // Where each card ends up: the side that leaves it nearest its text, pushed
-  // down by the cards above it on that side, and shrunk if that is still far.
+  // Where each card ends up: the column, on either side, that leaves it nearest its
+  // text, pushed down by the cards above it there, and shrunk if that is still far.
+  // Which card is open plays no part, so nothing moves when one is opened.
   const placements = useMemo<Placement[]>(() => {
-    if (sides.length === 0) return [];
+    const margins = (["right", "left"] as const).flatMap((side) => {
+      const columns = columnsFor(rooms[side]);
+      return columns ? [{ side, ...columns }] : [];
+    });
+    if (margins.length === 0) return [];
+    // Right before left and inner before outer, so that order settles ties.
+    const slots = margins
+      .flatMap((m) => Array.from({ length: m.count }, (_, col) => ({ ...m, col, floor: -Infinity, used: 0 })))
+      .sort((a, b) => a.col - b.col);
     const ordered = withNotes
       .map((h) => ({ highlight: h, anchor: anchors[h.note!.id] }))
       .filter((c): c is { highlight: BibleVerseHighlight; anchor: Anchor } => c.anchor !== undefined)
       .sort((a, b) => a.anchor.top - b.anchor.top);
 
-    const floors: Record<Side, number> = { left: -Infinity, right: -Infinity };
-    const counts: Record<Side, number> = { left: 0, right: 0 };
-    const placed: Placement[] = [];
-
-    for (const { highlight, anchor } of ordered) {
+    return ordered.map(({ highlight, anchor }) => {
       const id = highlight.note!.id;
       const hasCover = (previews.get(id)?.images.length ?? 0) > 0;
-      const isOpen = openId === id;
-
-      // Prefer the right side on a tie: it is where the eye lands first.
-      const side = [...sides].sort(
-        (a, b) => Math.max(anchor.top, floors[a]) - Math.max(anchor.top, floors[b]) || (a === "right" ? -1 : 1)
-      )[0];
-      const y = Math.max(anchor.top, floors[side]);
+      const cost = (slot: (typeof slots)[number]) => Math.max(anchor.top, slot.floor) + slot.col * COLUMN_PENALTY;
+      const slot = slots.reduce((best, next) => (cost(next) < cost(best) ? next : best));
+      const y = Math.max(anchor.top, slot.floor);
       const displacement = y - anchor.top;
-      const density: Density = isOpen
-        ? "full"
+      const density: Density = slot.tiny
+        ? hasCover
+          ? "dot"
+          : "chip"
         : displacement <= COMPACT_AFTER_PX
           ? "full"
           : displacement <= MINI_AFTER_PX
             ? "compact"
             : "mini";
+      const width = density === "dot" ? DOT_SIZE : slot.width;
+      const offset = GAP + slot.col * (slot.width + COLUMN_GAP);
+      const openWidth = slot.tiny ? CARD_WIDTH : width;
+      const openOffset = Math.min(offset, rooms[slot.side] + GAP - openWidth);
 
-      const height = heights[`${id}:${density}${isOpen ? ":open" : ""}`] ?? estimateHeight(density, hasCover);
-      floors[side] = y + height + STACK_GAP;
-      placed.push({ highlight, side, y, anchor, density, lane: counts[side]++ });
-    }
-    return placed;
-  }, [sides, withNotes, anchors, heights, previews, openId]);
+      slot.floor = y + (heights[heightKey(id, density, width)] ?? estimateHeight(density, hasCover)) + STACK_GAP;
+      return { highlight, side: slot.side, y, anchor, density, width, offset, openOffset, openWidth, lane: slot.used++ };
+    });
+  }, [rooms, withNotes, anchors, heights, previews]);
+
+  // A click anywhere else closes the open card, which may be covering its neighbours.
+  useEffect(() => {
+    if (!openId) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest?.("[data-comment-card]")) setOpenId(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [openId]);
 
   // A card opened near the end of the chapter reaches past the last line of text.
   // Absolutely-positioned, it would be clipped by the scroll area (or sit under the
@@ -237,8 +280,8 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
     let bottom = 0;
     for (const p of placements) {
       const id = p.highlight.note!.id;
-      const isOpen = openId === id;
-      const h = heights[`${id}:${p.density}${isOpen ? ":open" : ""}`] ?? estimateHeight(p.density, (previews.get(id)?.images.length ?? 0) > 0);
+      const closed = heights[heightKey(id, p.density, p.width)] ?? estimateHeight(p.density, (previews.get(id)?.images.length ?? 0) > 0);
+      const h = openId === id ? (heights[`${id}:open`] ?? closed) : closed;
       bottom = Math.max(bottom, p.y + h);
     }
     wrapper.style.minHeight = bottom > 0 ? `${Math.ceil(bottom + 24)}px` : "";
@@ -267,7 +310,7 @@ export function HighlightCommentsRail({ containerRef, wrapperRef, highlights, la
           const { side, y, anchor, lane } = placement;
           // Each thread turns at its own distance from the text, so neighbours don't run along one another.
           const turn = 5 + (lane % 4) * 4;
-          const startX = side === "right" ? width + GAP : -GAP;
+          const startX = side === "right" ? width + placement.offset : -placement.offset;
           const turnX = side === "right" ? width + turn : -turn;
           const endX = side === "right" ? anchor.right + 3 : anchor.left - 3;
           return (
@@ -334,15 +377,15 @@ function NoteCard({ index, placement, preview, label, open, onToggle, onEdit, on
       ? (JWLIBRARY_HIGHLIGHT_COLORS[highlight.colorIndex]?.hex ?? "var(--muted-foreground)")
       : "var(--muted-foreground)";
   const hasText = preview.text !== "";
-  const heightKey = `${note.id}:${density}${open ? ":open" : ""}`;
+  const measureKey = open ? `${note.id}:open` : heightKey(note.id, density, placement.width);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => onHeight(heightKey, Math.round(el.getBoundingClientRect().height)));
+    const observer = new ResizeObserver(() => onHeight(measureKey, Math.round(el.getBoundingClientRect().height)));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [heightKey, onHeight]);
+  }, [measureKey, onHeight]);
 
   // Pointing at the card lights up the text it belongs to: the highlight gets
   // stronger, and a note with no highlight tints its verse instead.
@@ -368,16 +411,27 @@ function NoteCard({ index, placement, preview, label, open, onToggle, onEdit, on
 
   const compact = density !== "full" && !open;
   const mini = density === "mini" && !open;
+  const dot = density === "dot" && !open;
+  const chip = density === "chip" && !open;
+  const offset = open ? placement.openOffset : placement.offset;
   const coverHeight = open ? "h-40" : density === "compact" ? "h-14" : "h-28";
 
   return (
     <div
       ref={ref}
-      style={{ top: y, animationDelay: `${Math.min(index, 8) * 60}ms`, ...(side === "right" ? { left: `calc(100% + ${GAP}px)` } : { right: `calc(100% + ${GAP}px)` }), width: CARD_WIDTH }}
+      data-comment-card=""
+      style={{
+        top: y,
+        animationDelay: `${Math.min(index, 8) * 60}ms`,
+        ...(side === "right" ? { left: `calc(100% + ${offset}px)` } : { right: `calc(100% + ${offset}px)` }),
+        width: open ? placement.openWidth : placement.width,
+        ...(dot ? { borderColor: color } : {}),
+      }}
       onMouseEnter={() => setTextHover(true)}
       onMouseLeave={() => setTextHover(false)}
       className={cn(
-        "comment-card-in pointer-events-auto absolute rounded-md border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
+        "comment-card-in pointer-events-auto absolute border border-border bg-card text-foreground transition-[opacity,top,box-shadow] duration-200",
+        dot ? "rounded-full border-2" : "rounded-md",
         open
           ? "z-10 opacity-100 shadow-[0_14px_36px_var(--shadow)]"
           : "opacity-90 shadow-[0_4px_14px_var(--shadow)] hover:opacity-100 hover:shadow-[0_8px_22px_var(--shadow)] focus-within:opacity-100"
@@ -385,11 +439,23 @@ function NoteCard({ index, placement, preview, label, open, onToggle, onEdit, on
     >
       <button
         type="button"
-        onClick={onToggle}
+        // The second click of a double click must not close what the first one opened.
+        onClick={(event) => event.detail < 2 && onToggle()}
         onDoubleClick={onEdit}
         aria-expanded={open}
-        title="Clique para abrir ou fechar · duplo clique para editar" className="block w-full overflow-hidden rounded-md text-left">
-        {mini ? (
+        aria-label={dot ? note.title || label : undefined}
+        title="Clique para abrir ou fechar · duplo clique para editar"
+        className={cn("block w-full overflow-hidden text-left", dot ? "rounded-full" : "rounded-md")}
+      >
+        {dot ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the app's own authenticated image route
+          <img src={cover} alt="" className="aspect-square w-full object-cover" />
+        ) : chip ? (
+          <span className="flex gap-1.5 p-1.5">
+            <span className="w-0.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+            <span className="line-clamp-3 min-w-0 flex-1 text-[10.5px] leading-snug">{note.title || preview.text || label}</span>
+          </span>
+        ) : mini ? (
           <span className="flex items-center gap-2 p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- the app's own authenticated image route */}
             {cover && <img src={cover} alt="" className="size-9 shrink-0 rounded-sm object-cover" />}

@@ -36,7 +36,7 @@ function BookButton({ book, onClick }: { book: BibleBook; onClick: () => void })
       // so it carries the meaning for anyone who can't tell the tints apart.
       title={`${book.book} — ${BIBLE_DIVISION_LABELS[division]}`}
       className={cn(
-        "flex min-w-0 items-center justify-center overflow-hidden px-1 text-center text-[12px] leading-tight font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground @md:justify-start @md:px-2.5 @md:text-left @md:text-[13.5px]",
+        "flex min-w-0 items-center justify-center overflow-hidden px-1 text-center text-[12px] leading-tight font-medium text-bible-foreground transition-colors hover:bg-accent hover:text-accent-foreground @md:justify-start @md:px-2.5 @md:text-left @md:text-[13.5px]",
         TILE,
         BIBLE_DIVISION_BG[division]
       )}

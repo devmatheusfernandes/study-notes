@@ -183,48 +183,50 @@
   --ring: #c2662c; --bible-tint-a: #c2662c; --bible-tint-b: #e0874a;
 }
 [data-accent="purple"] {
-  --primary: #6b3fa0; --primary-foreground: #fffaf3;
-  --accent: #65389a; --accent-foreground: #fffaf3;
-  --ring: #8a5cc4; --bible-tint-a: #8a5cc4; --bible-tint-b: #a98bd8;
-  --background: #f5f2fa; --foreground: #231d2e;
-  --card: #fcfaff; --card-foreground: #231d2e;
-  --popover: #fdfcff; --popover-foreground: #231d2e;
-  --secondary: #e6dff1; --secondary-foreground: #231d2e;
-  --muted: #e6dff1; --muted-foreground: #4f4666;
-  --surface: #eee9f6; --surface-elevated: #fdfcff; --sidebar: #efeaf6; --glass: #fdfcff;
-  --border: rgba(35, 29, 46, 0.14); --input: rgba(35, 29, 46, 0.18);
-  --shadow: rgba(40, 25, 70, 0.16); --shadow-strong: rgba(40, 25, 70, 0.24);
-  /* Same pattern as dark, as tints of the accent. */
-  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --primary: #554d63; --primary-foreground: #ffffff;
+  --accent: #554d63; --accent-foreground: #ffffff;
+  --ring: #756c86;
+  --background: #f6f5f8; --foreground: #231f2b;
+  --card: #fcfbfd; --card-foreground: #231f2b;
+  --popover: #fdfdfe; --popover-foreground: #231f2b;
+  --secondary: #e4e1e9; --secondary-foreground: #231f2b;
+  --muted: #e4e1e9; --muted-foreground: #514a5e;
+  --surface: #eeecf1; --surface-elevated: #fdfdfe; --sidebar: #efedf2; --glass: #fdfdfe;
+  --border: rgba(35, 31, 43, 0.14); --input: rgba(35, 31, 43, 0.18);
+  --shadow: rgba(40, 32, 58, 0.16); --shadow-strong: rgba(40, 32, 58, 0.24);
+  /* /bible book tiles: JW Library's colours. */
+  --bible-pentateuch: #3c3547;
+  --bible-historical: #756c86;
+  --bible-poetic: #554d63;
+  --bible-prophetic: #3c3547;
+  --bible-gospels: #3c3547;
+  --bible-acts: #756c86;
+  --bible-letters: #554d63;
+  --bible-revelation: #3c3547;
+  --bible-foreground: #ffffff;
 }
 [data-accent="blue"] {
-  --primary: #1a559c; --primary-foreground: #fffaf3;
-  --accent: #17508f; --accent-foreground: #fffaf3;
-  --ring: #3f84cc; --bible-tint-a: #3f84cc; --bible-tint-b: #6aa5e0;
-  --background: #f1f5fa; --foreground: #18222e;
-  --card: #f9fbfe; --card-foreground: #18222e;
-  --popover: #fbfdff; --popover-foreground: #18222e;
-  --secondary: #dfe8f3; --secondary-foreground: #18222e;
-  --muted: #dfe8f3; --muted-foreground: #465468;
-  --surface: #e9eff7; --surface-elevated: #fbfdff; --sidebar: #ebf1f8; --glass: #fbfdff;
-  --border: rgba(24, 34, 46, 0.14); --input: rgba(24, 34, 46, 0.18);
-  --shadow: rgba(20, 40, 70, 0.16); --shadow-strong: rgba(20, 40, 70, 0.24);
-  /* Same pattern as dark, as tints of the accent. */
-  --bible-pentateuch: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-historical: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
-  --bible-poetic: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
-  --bible-prophetic: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-gospels: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
-  --bible-acts: color-mix(in oklab, var(--bible-tint-a) 20%, var(--background));
-  --bible-letters: color-mix(in oklab, var(--bible-tint-a) 36%, var(--background));
-  --bible-revelation: color-mix(in oklab, var(--bible-tint-a) 52%, var(--background));
+  --primary: #275096; --primary-foreground: #ffffff;
+  --accent: #275096; --accent-foreground: #ffffff;
+  --ring: #4a6da7;
+  --background: #f4f6fa; --foreground: #18223a;
+  --card: #fbfcfe; --card-foreground: #18223a;
+  --popover: #fcfdff; --popover-foreground: #18223a;
+  --secondary: #dde4f0; --secondary-foreground: #18223a;
+  --muted: #dde4f0; --muted-foreground: #455270;
+  --surface: #e9edf5; --surface-elevated: #fcfdff; --sidebar: #eaeff7; --glass: #fcfdff;
+  --border: rgba(24, 34, 58, 0.14); --input: rgba(24, 34, 58, 0.18);
+  --shadow: rgba(30, 50, 85, 0.16); --shadow-strong: rgba(30, 50, 85, 0.24);
+  /* /bible book tiles: JW Library's colours. */
+  --bible-pentateuch: #1e3255;
+  --bible-historical: #4a6da7;
+  --bible-poetic: #275096;
+  --bible-prophetic: #1e3255;
+  --bible-gospels: #1e3255;
+  --bible-acts: #4a6da7;
+  --bible-letters: #275096;
+  --bible-revelation: #1e3255;
+  --bible-foreground: #ffffff;
 }
 .dark[data-accent="amber"], .dark [data-accent="amber"] {
   --primary: #d98048; --primary-foreground: #1b1917;
@@ -232,46 +234,48 @@
   --ring: #f6a06b;
 }
 .dark[data-accent="purple"], .dark [data-accent="purple"] {
-  --primary: #c0a5ef; --primary-foreground: #1b1917;
-  --accent: #d2bdf7; --accent-foreground: #1b1917;
-  --ring: #d2bdf7;
-  --background: #110f15; --foreground: #ede8f7;
-  --card: #1a1720; --card-foreground: #ede8f7;
-  --popover: #231f2b; --popover-foreground: #ede8f7;
-  --secondary: #26222e; --secondary-foreground: #ede8f7;
-  --muted: #26222e; --muted-foreground: #b4abc6;
-  --surface: #1f1b26; --surface-elevated: #2d2836; --sidebar: #151219; --glass: #1f1c25;
-  --border: rgba(237, 232, 247, 0.12); --input: rgba(237, 232, 247, 0.12);
-  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the poetic books and the letters, darker elsewhere. */
-  --bible-pentateuch: #3b3345;
-  --bible-historical: #6c637d;
-  --bible-poetic: #52495f;
-  --bible-prophetic: #3b3345;
-  --bible-gospels: #3b3345;
-  --bible-acts: #6c637d;
-  --bible-letters: #52495f;
-  --bible-revelation: #3b3345;
+  --primary: #b9aecd; --primary-foreground: #1b1917;
+  --accent: #cfc6e0; --accent-foreground: #1b1917;
+  --ring: #cfc6e0;
+  --background: #121113; --foreground: #ece9f2;
+  --card: #1c1a20; --card-foreground: #ece9f2;
+  --popover: #25222b; --popover-foreground: #ece9f2;
+  --secondary: #2b2733; --secondary-foreground: #ece9f2;
+  --muted: #2b2733; --muted-foreground: #b2abc0;
+  --surface: #211f27; --surface-elevated: #302c39; --sidebar: #17151b; --glass: #1f1d24;
+  --border: rgba(236, 233, 242, 0.12); --input: rgba(236, 233, 242, 0.12);
+  /* /bible book tiles: JW Library's colours. */
+  --bible-pentateuch: #3c3547;
+  --bible-historical: #756c86;
+  --bible-poetic: #554d63;
+  --bible-prophetic: #3c3547;
+  --bible-gospels: #3c3547;
+  --bible-acts: #756c86;
+  --bible-letters: #554d63;
+  --bible-revelation: #3c3547;
+  --bible-foreground: #ffffff;
 }
 .dark[data-accent="blue"], .dark [data-accent="blue"] {
-  --primary: #7db3ef; --primary-foreground: #1b1917;
-  --accent: #9bc6f6; --accent-foreground: #1b1917;
-  --ring: #9bc6f6;
-  --background: #0e1217; --foreground: #e6eef8;
-  --card: #161b22; --card-foreground: #e6eef8;
-  --popover: #1e242c; --popover-foreground: #e6eef8;
-  --secondary: #1f262e; --secondary-foreground: #e6eef8;
-  --muted: #1f262e; --muted-foreground: #a9b8ca;
-  --surface: #1a2028; --surface-elevated: #28303a; --sidebar: #12161b; --glass: #1a1f26;
-  --border: rgba(230, 238, 248, 0.12); --input: rgba(230, 238, 248, 0.12);
-  /* /bible book tiles: the JW Library shades — lighter for the historical books and Acts, mid for the poetic books and the letters, darker elsewhere. */
-  --bible-pentateuch: #333b45;
-  --bible-historical: #5f6a79;
-  --bible-poetic: #48525f;
-  --bible-prophetic: #333b45;
-  --bible-gospels: #333b45;
-  --bible-acts: #5f6a79;
-  --bible-letters: #48525f;
-  --bible-revelation: #333b45;
+  --primary: #93b0de; --primary-foreground: #1b1917;
+  --accent: #b0c6ea; --accent-foreground: #1b1917;
+  --ring: #b0c6ea;
+  --background: #101217; --foreground: #e7ecf6;
+  --card: #171b23; --card-foreground: #e7ecf6;
+  --popover: #1f2531; --popover-foreground: #e7ecf6;
+  --secondary: #232b3a; --secondary-foreground: #e7ecf6;
+  --muted: #232b3a; --muted-foreground: #a7b4ca;
+  --surface: #1b202b; --surface-elevated: #2a3345; --sidebar: #13161d; --glass: #1a1e28;
+  --border: rgba(231, 236, 246, 0.12); --input: rgba(231, 236, 246, 0.12);
+  /* /bible book tiles: JW Library's colours. */
+  --bible-pentateuch: #1e3255;
+  --bible-historical: #4a6da7;
+  --bible-poetic: #275096;
+  --bible-prophetic: #1e3255;
+  --bible-gospels: #1e3255;
+  --bible-acts: #4a6da7;
+  --bible-letters: #275096;
+  --bible-revelation: #1e3255;
+  --bible-foreground: #ffffff;
 }
 
 @theme inline {
@@ -306,6 +310,7 @@
   --color-sidebar: var(--sidebar);
   --color-glass: var(--glass);
 
+  --color-bible-foreground: var(--bible-foreground, var(--foreground));
   --color-bible-pentateuch: var(--bible-pentateuch);
   --color-bible-historical: var(--bible-historical);
   --color-bible-poetic: var(--bible-poetic);

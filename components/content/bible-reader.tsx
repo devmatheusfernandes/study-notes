@@ -19,7 +19,6 @@ import { NoBibleNotice } from "./no-bible-notice";
 import { BibleLibraryVault } from "./bible-library-vault";
 import {
   listBibleBooks,
-  getBibleChapterCount,
   listBibleAppendixHeaders,
   type BibleBook,
   type BibleVerseRow,
@@ -42,6 +41,7 @@ import {
 import { JW_MARKS_CHANGED_EVENT } from "@/lib/offline/jwlibrary-outbox";
 import { JwlibraryHighlightDetail, warmJwlibraryTags } from "./jwlibrary-highlight-detail";
 import { BibleBookGrid } from "./bible-book-grid";
+import { BIBLE_BOOK_CHAPTER_COUNTS } from "@/lib/bible/parse-reference";
 import { BibleChapterGrid } from "./bible-chapter-grid";
 import { BibleChapterView } from "./bible-chapter-view";
 import { BibleTabs, type BibleTab } from "./bible-tabs";
@@ -295,7 +295,8 @@ function BibleReaderContent({
   const [bookOrder, setBookOrder] = useState(initialBookOrder ?? 1);
   const [chapter, setChapter] = useState(initialChapter ?? 1);
   const [targetVerse, setTargetVerse] = useState<number | null>(initialVerse ?? null);
-  const [chapterCount, setChapterCount] = useState<number | null>(null);
+  // Fixed by the canon: no request, and never the previous book's count.
+  const chapterCount = BIBLE_BOOK_CHAPTER_COUNTS[bookOrder] ?? null;
   // Which verse the study panel is scoped to; null means "the whole chapter".
   // Declared up here, not down with the rest of the panel state, because
   // enterReading below re-scopes it on every navigation and the React
@@ -381,15 +382,6 @@ function BibleReaderContent({
   const currentBook = books?.find((b) => b.bookOrder === bookOrder) ?? null;
   const bookIndex = books?.findIndex((b) => b.bookOrder === bookOrder) ?? -1;
 
-  useEffect(() => {
-    // Reset before fetching, not just after — otherwise switching books
-    // briefly shows the PREVIOUS book's chapter count (e.g. the chapter grid
-    // flashing 50 buttons before snapping down to 10) instead of the
-    // "carregando…" state bible-chapter-grid.tsx already has for `null`.
-    queueMicrotask(() => setChapterCount(null));
-    void getBibleChapterCount(bookOrder, bibleId).then((result) => setChapterCount(result.count ?? null));
-  }, [bookOrder, bibleId]);
-
   function pickBook(order: number) {
     setBookOrder(order);
     setScreen("chapters");
@@ -470,8 +462,7 @@ function BibleReaderContent({
     }
     const prevBook = bookIndex > 0 && books ? books[bookIndex - 1] : null;
     if (!prevBook) return;
-    const result = await getBibleChapterCount(prevBook.bookOrder, bibleId);
-    enterReading(prevBook.bookOrder, result.count ?? 1);
+    enterReading(prevBook.bookOrder, BIBLE_BOOK_CHAPTER_COUNTS[prevBook.bookOrder] ?? 1);
   }
 
   function goToNextChapter() {
@@ -1070,7 +1061,6 @@ function BibleReaderContent({
         <BibleChapterGrid
           bookName={currentBook?.book ?? ""}
           bookOrder={bookOrder}
-          chapterCount={chapterCount}
           onSelectChapter={(chapterNum) => enterReading(bookOrder, chapterNum)}
           onSelectSection={(chapterNum, verse) => enterReading(bookOrder, chapterNum, verse)}
           onBack={() => setScreen("books")}

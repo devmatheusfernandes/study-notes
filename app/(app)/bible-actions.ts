@@ -474,6 +474,15 @@ export interface BibleOutlineNode {
   endChapter: number | null;
   endVerse: number | null;
   title: string;
+  /** The row's own line as printed: the title with its linked verse ranges. */
+  html: string | null;
+}
+
+/** The deepest `<li>`'s paragraph of an outline row — its HTML nests every level above it. */
+function outlineLine(contentHtml: string | null): string | null {
+  if (!contentHtml) return null;
+  const deepest = contentHtml.slice(contentHtml.lastIndexOf("<li"));
+  return deepest.match(/<p[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? null;
 }
 
 /**
@@ -496,7 +505,7 @@ export async function getBookOutline(
 
   const { data, error } = await supabase
     .from("bible_outline")
-    .select("id, parent_id, level, begin_chapter, begin_verse, end_chapter, end_verse, title")
+    .select("id, parent_id, level, begin_chapter, begin_verse, end_chapter, end_verse, title, content_html")
     .eq("translation_id", translationOf(translationId))
     .eq("book_order", bookOrder)
     .order("id", { ascending: true });
@@ -513,6 +522,7 @@ export async function getBookOutline(
       endChapter: row.end_chapter,
       endVerse: row.end_verse,
       title: row.title,
+      html: outlineLine(row.content_html),
     })),
   };
 }
