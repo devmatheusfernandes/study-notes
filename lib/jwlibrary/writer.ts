@@ -1,32 +1,20 @@
 /**
  * Builds a fresh `userData.db` SQLite file from this user's Postgres-stored
  * jwlibrary data — the write-side counterpart to lib/jwlibrary/parser.ts,
- * used by app/(app)/jwlibrary/export/route.ts. Schema/columns follow
- * data/jwlibrary_schema.md exactly (Location/Note/UserMark/BlockRange/Tag/
- * TagMap/Bookmark/InputField/LastModified) so the result reimports cleanly,
- * both back into Study Notes and into the real JW Library app.
+ * used by app/(app)/jwlibrary/export/route.ts. The schema is JW Library's own
+ * (./schema.ts), so everything it enforces has to be satisfied here: rows are
+ * normalized and merged before inserting rather than left to fail.
  *
- * Two deliberate departures from the documented schema, both purely
- * defensive (never cause data loss, only avoid a hard INSERT failure if our
- * empirically-reverse-engineered understanding of a constraint turns out to
- * be incomplete):
- *  - No UNIQUE constraint is declared on Location. The documented
- *    `UNIQUE(BookNumber, ChapterNumber, KeySymbol, MepsLanguage, Type)` can't
- *    be right as the *only* dedup key for publication documents (it omits
- *    DocumentId, which is what actually distinguishes two chapters of the
- *    same publication) — so rows are deduped here by the *full* location
- *    tuple instead (a strict superset, never wrongly merges two distinct
- *    locations; worst case is a few redundant rows, which is harmless).
- *  - TagMap.Position is renumbered sequentially per tag at write time
- *    (0, 1, 2, …) rather than reusing whatever's stored in Postgres — every
- *    tag added through this app's own addTagToJwlibraryNote always writes
- *    position 0, which would violate the real schema's
- *    `UNIQUE(TagId, Position)` if written as-is for a tag used on more than
- *    one note.
+ *  - Location is unique on the whole tuple with NULL IssueTagNumber/Type equal
+ *    to 0, and a Bible one needs its publication symbol.
+ *  - A note about nothing in particular has no Location at all.
+ *  - Merging locations can make two TagMaps, Bookmarks or InputFields collide,
+ *    so each is deduped on the key the schema declares.
  */
 import fs from "node:fs";
 import path from "node:path";
 import initSqlJs from "sql.js";
+import { JWLIBRARY_SCHEMA_VERSION, SCHEMA_SQL, TRIGGERS_SQL, MIGRATION_ROW } from "./schema";
 import type {
   JwlibraryLocation,
   JwlibraryBlockRange,
@@ -65,107 +53,59 @@ async function loadSqlJs() {
   return initSqlJs({ wasmBinary });
 }
 
-const SCHEMA_SQL = `
-CREATE TABLE Location(
-  LocationId INTEGER PRIMARY KEY,
-  BookNumber INTEGER,
-  ChapterNumber INTEGER,
-  DocumentId INTEGER,
-  Track INTEGER,
-  IssueTagNumber INTEGER NOT NULL DEFAULT 0,
-  KeySymbol TEXT,
-  MepsLanguage INTEGER,
-  Type INTEGER NOT NULL,
-  Title TEXT,
-  Specialty TEXT,
-  Edition TEXT
-);
-CREATE TABLE Note(
-  NoteId INTEGER PRIMARY KEY,
-  Guid TEXT NOT NULL UNIQUE,
-  UserMarkId INTEGER,
-  LocationId INTEGER,
-  Title TEXT,
-  Content TEXT,
-  LastModified TEXT NOT NULL,
-  Created TEXT NOT NULL,
-  BlockType INTEGER NOT NULL DEFAULT 0,
-  BlockIdentifier INTEGER,
-  CHECK((BlockType = 0 AND BlockIdentifier IS NULL)
-     OR (BlockType BETWEEN 1 AND 2 AND BlockIdentifier IS NOT NULL))
-);
-CREATE TABLE UserMark(
-  UserMarkId INTEGER PRIMARY KEY,
-  ColorIndex INTEGER NOT NULL,
-  LocationId INTEGER NOT NULL,
-  StyleIndex INTEGER NOT NULL,
-  UserMarkGuid TEXT NOT NULL UNIQUE,
-  Version INTEGER NOT NULL
-);
-CREATE TABLE BlockRange(
-  BlockRangeId INTEGER PRIMARY KEY,
-  BlockType INTEGER NOT NULL,
-  Identifier INTEGER NOT NULL,
-  StartToken INTEGER,
-  EndToken INTEGER,
-  UserMarkId INTEGER NOT NULL,
-  CHECK(BlockType BETWEEN 1 AND 2)
-);
-CREATE TABLE Tag(
-  TagId INTEGER PRIMARY KEY,
-  Type INTEGER NOT NULL,
-  Name TEXT
-);
-CREATE TABLE TagMap(
-  TagMapId INTEGER PRIMARY KEY,
-  PlaylistItemId INTEGER,
-  LocationId INTEGER,
-  NoteId INTEGER,
-  TagId INTEGER NOT NULL,
-  Position INTEGER NOT NULL,
-  UNIQUE(TagId, Position),
-  UNIQUE(TagId, NoteId),
-  UNIQUE(TagId, LocationId),
-  CHECK(
-    (NoteId IS NULL AND LocationId IS NOT NULL) OR
-    (LocationId IS NULL AND NoteId IS NOT NULL)
-  )
-);
-CREATE TABLE Bookmark(
-  BookmarkId INTEGER PRIMARY KEY,
-  LocationId INTEGER NOT NULL,
-  PublicationLocationId INTEGER NOT NULL,
-  Slot INTEGER NOT NULL,
-  Title TEXT NOT NULL,
-  Snippet TEXT,
-  BlockType INTEGER NOT NULL DEFAULT 0,
-  BlockIdentifier INTEGER
-);
-CREATE TABLE InputField(
-  LocationId INTEGER NOT NULL,
-  TextTag TEXT NOT NULL,
-  Value TEXT NOT NULL
-);
-CREATE TABLE LastModified(LastModified TEXT);
-`;
+/** The symbol of the Bible that marks and notes made in this app belong to when they name none. */
+const BIBLE_KEY_SYMBOL = "nwtsty";
+
+function normalizeLocation(loc: JwlibraryLocation): JwlibraryLocation | null {
+  const keySymbol = loc.keySymbol || (loc.bookNumber ? BIBLE_KEY_SYMBOL : null);
+  if (!keySymbol && !loc.mepsDocumentId) return null; // points nowhere
+  return { ...loc, keySymbol, issueTagNumber: loc.issueTagNumber ?? 0, locationType: loc.locationType ?? 0 };
+}
+
+/** JW Library writes `2027-01-01T10:53:19.753Z`; Postgres hands back `+00:00` and microseconds. */
+function toTimestamp(value: string | null | undefined, fallback: string): string {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : fallback;
+}
+
+/** BlockType 0 carries no identifier; 1 and 2 require one. */
+function block(blockType: number, identifier: number | null): [number, number | null] {
+  return (blockType === 1 || blockType === 2) && identifier !== null ? [blockType, identifier] : [0, null];
+}
 
 export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise<Uint8Array> {
   const SQL = await loadSqlJs();
   const db = new SQL.Database();
   db.run(SCHEMA_SQL);
+  db.run(`PRAGMA user_version = ${JWLIBRARY_SCHEMA_VERSION}`);
+  db.run(`INSERT INTO PlaylistItemAccuracy VALUES (1, 'Accurate'), (2, 'NeedsUserVerification')`);
+  db.run(
+    `INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time) VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      MIGRATION_ROW.version,
+      MIGRATION_ROW.description,
+      MIGRATION_ROW.installedOn,
+      MIGRATION_ROW.success,
+      Uint8Array.from(Buffer.from(MIGRATION_ROW.checksumHex, "hex")),
+      MIGRATION_ROW.executionTime,
+    ]
+  );
 
   let nextLocationId = 1;
   const locationIdByKey = new Map<string, number>();
 
-  function getOrCreateLocationId(loc: JwlibraryLocation): number {
+  function getOrCreateLocationId(raw: JwlibraryLocation): number | null {
+    const loc = normalizeLocation(raw);
+    if (!loc) return null;
+    // The same equivalences as the IX_Location_Key index.
     const key = JSON.stringify([
-      loc.bookNumber,
-      loc.chapterNumber,
-      loc.keySymbol,
+      (loc.keySymbol ?? "").toLowerCase(),
       loc.mepsLanguage,
-      loc.issueTagNumber,
       loc.mepsDocumentId,
       loc.track,
+      loc.bookNumber,
+      loc.chapterNumber,
+      loc.issueTagNumber,
       loc.locationType,
     ]);
     const existing = locationIdByKey.get(key);
@@ -175,7 +115,7 @@ export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise
     db.run(
       `INSERT INTO Location (LocationId, BookNumber, ChapterNumber, DocumentId, Track, IssueTagNumber, KeySymbol, MepsLanguage, Type)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, loc.bookNumber, loc.chapterNumber, loc.mepsDocumentId, loc.track, loc.issueTagNumber ?? 0, loc.keySymbol, loc.mepsLanguage, loc.locationType ?? 0]
+      [id, loc.bookNumber, loc.chapterNumber, loc.mepsDocumentId, loc.track, loc.issueTagNumber, loc.keySymbol, loc.mepsLanguage, loc.locationType]
     );
     locationIdByKey.set(key, id);
     return id;
@@ -186,9 +126,10 @@ export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise
   let nextBlockRangeId = 1;
 
   for (const mark of data.userMarks) {
+    const locationId = getOrCreateLocationId(mark.location);
+    if (locationId === null) continue; // a highlight can't exist without a place
     const id = nextUserMarkId++;
     userMarkIdByGuid.set(mark.guid, id);
-    const locationId = getOrCreateLocationId(mark.location);
     db.run(`INSERT INTO UserMark (UserMarkId, ColorIndex, LocationId, StyleIndex, UserMarkGuid, Version) VALUES (?, ?, ?, ?, ?, ?)`, [
       id,
       mark.colorIndex,
@@ -199,6 +140,7 @@ export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise
     ]);
 
     for (const range of mark.blockRanges as JwlibraryBlockRange[]) {
+      if (range.blockType !== 1 && range.blockType !== 2) continue;
       db.run(
         `INSERT INTO BlockRange (BlockRangeId, BlockType, Identifier, StartToken, EndToken, UserMarkId) VALUES (?, ?, ?, ?, ?, ?)`,
         [nextBlockRangeId++, range.blockType, range.identifier, range.startToken, range.endToken, id]
@@ -209,35 +151,49 @@ export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise
   let nextNoteId = 1;
   const noteIdByGuid = new Map<string, number>();
 
+  const now = new Date().toISOString();
   for (const note of data.notes) {
     const id = nextNoteId++;
     noteIdByGuid.set(note.guid, id);
     const locationId = getOrCreateLocationId(note.location);
     const userMarkId = note.userMarkGuid ? (userMarkIdByGuid.get(note.userMarkGuid) ?? null) : null;
+    const createdAt = toTimestamp(note.createdAt, now);
+    const [blockType, blockIdentifier] = block(note.blockType, locationId === null ? null : note.blockIdentifier);
     db.run(
       `INSERT INTO Note (NoteId, Guid, UserMarkId, LocationId, Title, Content, LastModified, Created, BlockType, BlockIdentifier)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, note.guid, userMarkId, locationId, note.title, note.content, note.lastModified, note.createdAt, note.blockType, note.blockIdentifier]
+      [id, note.guid, userMarkId, locationId, note.title, note.content, toTimestamp(note.lastModified, createdAt), createdAt, blockType, blockIdentifier]
     );
   }
 
   let nextTagId = 1;
   const tagIdByPgId = new Map<string, number>();
+  const tagIdByKey = new Map<string, number>();
   for (const tag of data.tags) {
-    const id = nextTagId++;
+    if (!tag.name || ![0, 1, 2].includes(tag.tagType)) continue;
+    const key = JSON.stringify([tag.tagType, tag.name]);
+    let id = tagIdByKey.get(key);
+    if (id === undefined) {
+      id = nextTagId++;
+      tagIdByKey.set(key, id);
+      db.run(`INSERT INTO Tag (TagId, Type, Name) VALUES (?, ?, ?)`, [id, tag.tagType, tag.name]);
+    }
     tagIdByPgId.set(tag.id, id);
-    db.run(`INSERT INTO Tag (TagId, Type, Name) VALUES (?, ?, ?)`, [id, tag.tagType, tag.name]);
   }
 
   // Position renumbered sequentially per tag — see the module doc comment.
   let nextTagMapId = 1;
   const positionByTagId = new Map<number, number>();
+  const taggedKeys = new Set<string>();
   for (const tagMap of data.tagMaps) {
     const tagId = tagIdByPgId.get(tagMap.tagId);
     if (tagId === undefined) continue;
     const noteId = tagMap.noteGuid ? (noteIdByGuid.get(tagMap.noteGuid) ?? null) : null;
     const locationId = !noteId && tagMap.location ? getOrCreateLocationId(tagMap.location) : null;
     if (!noteId && !locationId) continue; // neither side resolved — skip rather than violate the CHECK
+    const taggedKey = `${tagId}|${noteId ?? ""}|${locationId ?? ""}`;
+    if (taggedKeys.has(taggedKey)) continue;
+    taggedKeys.add(taggedKey);
 
     const position = positionByTagId.get(tagId) ?? 0;
     positionByTagId.set(tagId, position + 1);
@@ -258,21 +214,30 @@ export async function buildJwlibraryDatabase(data: JwlibraryExportData): Promise
   // here. Harmless for a passthrough re-export (no bookmark UI exists in
   // this app to create new ones), just not a byte-for-byte round trip.
   let nextBookmarkId = 1;
+  const bookmarkSlots = new Set<string>();
   for (const bookmark of data.bookmarks) {
     const locationId = getOrCreateLocationId(bookmark.location);
+    if (locationId === null) continue;
+    const slotKey = `${locationId}|${bookmark.slot}`;
+    if (bookmarkSlots.has(slotKey)) continue;
+    bookmarkSlots.add(slotKey);
+    const [blockType, blockIdentifier] = block(bookmark.blockType, bookmark.blockIdentifier);
     db.run(
       `INSERT INTO Bookmark (BookmarkId, LocationId, PublicationLocationId, Slot, Title, Snippet, BlockType, BlockIdentifier)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [nextBookmarkId++, locationId, locationId, bookmark.slot, bookmark.title, bookmark.snippet, bookmark.blockType, bookmark.blockIdentifier]
+      [nextBookmarkId++, locationId, locationId, bookmark.slot, bookmark.title, bookmark.snippet, blockType, blockIdentifier]
     );
   }
 
   for (const field of data.inputFields) {
     const locationId = getOrCreateLocationId(field.location);
-    db.run(`INSERT INTO InputField (LocationId, TextTag, Value) VALUES (?, ?, ?)`, [locationId, field.textTag, field.value]);
+    if (locationId === null) continue;
+    // Later entries win: the route appends this app's own answers after the imported ones.
+    db.run(`INSERT OR REPLACE INTO InputField (LocationId, TextTag, Value) VALUES (?, ?, ?)`, [locationId, field.textTag, field.value]);
   }
 
   db.run(`INSERT INTO LastModified (LastModified) VALUES (?)`, [new Date().toISOString().replace(/\.\d+Z$/, "Z")]);
+  db.run(TRIGGERS_SQL);
 
   const bytes = db.export();
   db.close();

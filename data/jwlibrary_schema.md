@@ -1,5 +1,7 @@
 # .jwlibrary — Estrutura do backup de dados do usuário (notas, marcações, tags, favoritos)
 
+> **Janeiro/2027 (app reescrito):** o `schemaVersion` continua 16. O manifest passou a usar `"version": 2` e `creationDate` com hora, o banco traz a tabela `_sqlx_migrations` e as notas têm datas com milissegundos. O schema completo e exato (restrições, índices e triggers) está em `lib/jwlibrary/schema.ts` e vale sobre os trechos abaixo. Nota avulsa tem `LocationId` NULL; a unicidade de `Location` é o índice `IX_Location_Key`, sobre a tupla inteira.
+
 ## Formato do arquivo
 
 Um `.jwlibrary` é um **zip** contendo:

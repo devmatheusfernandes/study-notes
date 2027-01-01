@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { decryptText } from "@/lib/encryption";
 import { htmlToPlainText } from "@/lib/jwlibrary/plain-text";
 import { buildJwlibraryDatabase, type JwlibraryExportData, type JwlibraryExportTag } from "@/lib/jwlibrary/writer";
+import { JWLIBRARY_SCHEMA_VERSION } from "@/lib/jwlibrary/schema";
 import type { JwlibraryLocation, JwlibraryBlockRange, JwlibraryNote, JwlibraryUserMark } from "@/lib/jwlibrary/types";
 import { LEGACY_MARK_LANGUAGE } from "@/lib/bible/translations";
 
@@ -281,15 +282,15 @@ export async function GET() {
     const isoDate = now.toISOString().slice(0, 10);
     const manifest = {
       name: `StudyNotes_Export_${isoDate}.jwlibrary`,
-      creationDate: isoDate,
-      version: 1,
+      creationDate: now.toISOString().replace(/\.\d+Z$/, "Z"),
+      version: 2,
       type: 0,
       userDataBackup: {
         lastModifiedDate: now.toISOString().replace(/\.\d+Z$/, "Z"),
         deviceName: "Study Notes",
         databaseName: "userData.db",
         hash,
-        schemaVersion: 16,
+        schemaVersion: JWLIBRARY_SCHEMA_VERSION,
       },
     };
 
