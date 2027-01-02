@@ -58,9 +58,10 @@ export async function saveDrawing(noteId: string, strokes: string): Promise<{ er
   }
 }
 
-async function saveDrawingRow(noteId: string, strokes: string): Promise<{ error?: string }> {
+async function saveDrawingRow(noteId: string, strokes: string): Promise<{ error?: string; transient?: boolean }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada. Entre novamente." };
+  // Keep the ink queued until the user signs in again.
+  if (!user) return { error: "Sessão expirada. Entre novamente.", transient: true };
 
   // `note_drawings` is keyed by note_id, so without this a caller could claim
   // the row for a note that isn't theirs (RLS would happily accept it, since

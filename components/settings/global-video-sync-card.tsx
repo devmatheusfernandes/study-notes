@@ -29,7 +29,9 @@ export function GlobalVideoSyncCard() {
 
   useEffect(() => {
     queueMicrotask(() => void fetchStats());
-    const interval = setInterval(() => void fetchStats(), 5000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") void fetchStats();
+    }, 30_000);
     return () => clearInterval(interval);
   }, []);
 

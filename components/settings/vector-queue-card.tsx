@@ -80,8 +80,8 @@ export function VectorQueueCard() {
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(() => {
-      void fetchItems();
-    }, 4000);
+      if (document.visibilityState === "visible") void fetchItems();
+    }, 15_000);
     return () => clearInterval(interval);
   }, [autoRefresh, fetchItems]);
 

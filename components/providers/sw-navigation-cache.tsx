@@ -11,12 +11,31 @@ import { useSerwist } from "@serwist/turbopack/react";
  * cloned"), surfacing as an unhandled promise rejection on navigations.
  * Same behaviour (ask the SW to cache the page being navigated to), but the URL
  * is flattened to a same-origin path string and a failure is swallowed.
+ *
+ * Each of these is a second full request for the page, so it only happens once
+ * the address has stayed put (flipping through chapters rewrites it on every
+ * turn) and once per address every few hours.
  */
+const SETTLE_MS = 2000;
+// Well under the 24 h the runtime caches keep an entry (app/sw.ts).
+const RECACHE_AFTER_MS = 6 * 60 * 60 * 1000;
 export function SwNavigationCache() {
   const { serwist } = useSerwist();
 
   useEffect(() => {
     if (!serwist) return;
+
+    const cachedAt = new Map<string, number>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const send = (path: string) => {
+      if (!window.navigator.onLine) return;
+      if (Date.now() - (cachedAt.get(path) ?? 0) < RECACHE_AFTER_MS) return;
+      cachedAt.set(path, Date.now());
+      serwist
+        .messageSW({ type: "CACHE_URLS", payload: { urlsToCache: [path] } })
+        .catch(() => cachedAt.delete(path));
+    };
 
     const cacheUrl = (url: unknown) => {
       if (!window.navigator.onLine || url == null || url === "") return;
@@ -28,9 +47,8 @@ export function SwNavigationCache() {
       } catch {
         return;
       }
-      serwist
-        .messageSW({ type: "CACHE_URLS", payload: { urlsToCache: [path] } })
-        .catch(() => {});
+      clearTimeout(timer);
+      timer = setTimeout(() => send(path), SETTLE_MS);
     };
 
     const pushState = history.pushState;
@@ -50,6 +68,7 @@ export function SwNavigationCache() {
       history.pushState = pushState;
       history.replaceState = replaceState;
       window.removeEventListener("online", cacheCurrent);
+      clearTimeout(timer);
     };
   }, [serwist]);
 

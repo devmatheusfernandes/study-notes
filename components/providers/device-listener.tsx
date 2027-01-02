@@ -12,6 +12,7 @@ import { isFramed } from "@/lib/store/frame-utils";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 const STANDALONE_QUERY = "(display-mode: standalone)";
+const FOCUS_SHARED_REFRESH_MS = 60_000;
 
 export function DeviceListener() {
   const setIsMobile = useDeviceStore((s) => s.setIsMobile);
@@ -66,12 +67,14 @@ export function DeviceListener() {
     // A workspace tab (iframe) mirrors connectivity but leaves replaying the outboxes
     // and refreshing shared lists to the top window — otherwise N frames would all do it.
     const framed = isFramed();
+    let lastSharedRefresh = Date.now();
     const goOnline = () => {
       setIsOnline(true);
       if (framed) return;
       void useNotesStore.getState().syncPendingOps();
       void useJwOutbox.getState().sync();
       // Shares can change from the other side at any time; also purges revoked ones from this device.
+      lastSharedRefresh = Date.now();
       void useSharedStore.getState().refresh();
       // Collaborators can add notes to a folder you shared (throttled inside).
       void refreshOwnContent();
@@ -80,8 +83,15 @@ export function DeviceListener() {
     // Fallback for the (rare, but real — e.g. some mobile browsers, and some
     // test/automation network emulation) cases where the 'online' event
     // doesn't fire reliably: re-check whenever the tab regains focus.
+    // Alt-tabbing fires this over and over, so what only reads is limited to once a
+    // minute; queued writes are replayed every time.
     const recheckOnFocus = () => {
-      if (navigator.onLine && !framed) goOnline();
+      if (!navigator.onLine || framed) return;
+      // Going to the background only flushes the queues.
+      if (document.visibilityState !== "hidden" && Date.now() - lastSharedRefresh >= FOCUS_SHARED_REFRESH_MS) return goOnline();
+      setIsOnline(true);
+      void useNotesStore.getState().syncPendingOps();
+      void useJwOutbox.getState().sync();
     };
 
     setIsOnline(navigator.onLine);

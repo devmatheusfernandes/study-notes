@@ -6,6 +6,7 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useJwOutbox } from "@/lib/offline/jwlibrary-outbox";
 import { useSharedStore } from "@/lib/store/shared-store";
 import { listUserContent } from "@/app/(app)/notes-actions";
+import { rememberContentHash } from "@/lib/store/refresh-own-content";
 import { getUserPreferences, updateUserPreferences } from "@/app/(app)/preferences-actions";
 import { DEFAULT_BIBLE_ID } from "@/lib/bible/translations";
 import { loadBibleTranslations } from "@/lib/bible/mark-identity";
@@ -70,6 +71,7 @@ export function StoreHydration() {
             const fresh = await listUserContent();
             if (fresh.ok) {
               useNotesStore.getState().hydrate(fresh.notes, fresh.folders, fresh.tags);
+              rememberContentHash(fresh.hash);
               break;
             }
           } catch {

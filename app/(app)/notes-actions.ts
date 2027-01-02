@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { deleteStorageFile } from "./files-actions";
 import { deleteNoteImages } from "./note-images-actions";
@@ -93,6 +94,11 @@ function mapTag(row: DbTagRow): TagRow {
   return { id: row.id, name: row.name, color: row.color };
 }
 
+// `transient` keeps the change in the offline outbox until the user signs in
+// again, instead of the store treating it as rejected and undoing it. proxy.ts
+// doesn't run on Server Actions, so this answer does reach the client.
+const SESSION_EXPIRED = { error: "Sessão expirada. Entre novamente.", transient: true };
+
 async function requireUser() {
   const supabase = await createClient();
   const {
@@ -101,12 +107,16 @@ async function requireUser() {
   return { supabase, user };
 }
 
-export async function listUserContent(): Promise<{
+export async function listUserContent(knownHash?: string): Promise<{
   notes: NoteRow[];
   folders: FolderRow[];
   tags: TagRow[];
   /** false when a query failed — the lists are then NOT the truth and must not replace the local cache. */
   ok: boolean;
+  /** Fingerprint of the lists; send it back to get `unchanged` instead of the whole library again. */
+  hash?: string;
+  /** The lists match `knownHash`: they come back empty and must not replace anything. */
+  unchanged?: boolean;
 }> {
   const { supabase, user } = await requireUser();
   if (!user) return { notes: [], folders: [], tags: [], ok: false };
@@ -139,7 +149,7 @@ export async function listUserContent(): Promise<{
     tagsByNote.set(row.note_id, list);
   }
 
-  return {
+  const content = {
     notes: (notesRes.data ?? []).map((row) => {
       let vectorStatus: NoteRow["vectorStatus"] = "none";
       if (embeddedNoteIds.has(row.id)) {
@@ -154,8 +164,12 @@ export async function listUserContent(): Promise<{
     }),
     folders: (foldersRes.data ?? []).map(mapFolder),
     tags: (tagsRes.data ?? []).map(mapTag),
-    ok,
   };
+
+  if (!ok) return { ...content, ok };
+  const hash = createHash("sha256").update(JSON.stringify(content)).digest("base64url");
+  if (hash === knownHash) return { notes: [], folders: [], tags: [], ok, hash, unchanged: true };
+  return { ...content, ok, hash };
 }
 
 export async function getNoteRow(id: string): Promise<NoteRow | null> {
@@ -178,7 +192,7 @@ export async function createNoteRow(input: {
   folderId?: string;
 }): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada. Entre novamente." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("notes").insert({
     id: input.id,
@@ -202,7 +216,7 @@ export async function updateNoteRow(
   patch: { title?: string; body?: string }
 ): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada. Entre novamente." };
+  if (!user) return SESSION_EXPIRED;
 
   const encryptedPatch: { title?: string | null; body?: string | null } = {};
   if (patch.title !== undefined) encryptedPatch.title = encryptText(patch.title);
@@ -218,7 +232,7 @@ export async function updateNoteRow(
 
 export async function setNotePinned(id: string, pinned: boolean): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("notes").update({ pinned }).eq("id", id);
   return error ? { error: "Não foi possível atualizar." } : {};
@@ -226,7 +240,7 @@ export async function setNotePinned(id: string, pinned: boolean): Promise<{ erro
 
 export async function setNoteLocked(id: string, locked: boolean): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("notes").update({ locked }).eq("id", id);
   return error ? { error: "Não foi possível atualizar." } : {};
@@ -234,7 +248,7 @@ export async function setNoteLocked(id: string, locked: boolean): Promise<{ erro
 
 export async function setFolderLocked(id: string, locked: boolean): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("folders").update({ locked }).eq("id", id);
   return error ? { error: "Não foi possível atualizar." } : {};
@@ -273,7 +287,7 @@ type NoteStatus = "active" | "archived" | "trashed";
 
 export async function setNoteStatus(id: string, status: NoteStatus): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const patch: { status: NoteStatus; pinned?: boolean } = { status };
   if (status !== "active") patch.pinned = false;
@@ -284,7 +298,7 @@ export async function setNoteStatus(id: string, status: NoteStatus): Promise<{ e
 
 export async function bulkSetNoteStatus(ids: string[], status: NoteStatus): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const patch: { status: NoteStatus; pinned?: boolean } = { status };
   if (status !== "active") patch.pinned = false;
@@ -295,7 +309,7 @@ export async function bulkSetNoteStatus(ids: string[], status: NoteStatus): Prom
 
 export async function setNoteFolderRow(id: string, folderId: string | null): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("notes").update({ folder_id: folderId }).eq("id", id);
   return error ? { error: "Não foi possível mover." } : {};
@@ -303,7 +317,7 @@ export async function setNoteFolderRow(id: string, folderId: string | null): Pro
 
 export async function bulkSetNoteFolder(ids: string[], folderId: string | null): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("notes").update({ folder_id: folderId }).in("id", ids);
   return error ? { error: "Não foi possível mover." } : {};
@@ -311,7 +325,7 @@ export async function bulkSetNoteFolder(ids: string[], folderId: string | null):
 
 export async function deleteNotePermanently(id: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { data: note } = await supabase
     .from("notes")
@@ -334,7 +348,7 @@ export async function deleteNotePermanently(id: string): Promise<{ error?: strin
 
 export async function bulkDeleteNotesPermanently(ids: string[]): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { data: notes } = await supabase.from("notes").select("id, storage_path, body, type").eq("user_id", user.id).in("id", ids);
   const filePaths = (notes ?? []).map((n) => n.storage_path).filter((p): p is string => !!p);
@@ -360,7 +374,7 @@ export async function createFolderRow(input: {
   parentId?: string;
 }): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("folders").insert({
     id: input.id,
@@ -374,7 +388,7 @@ export async function createFolderRow(input: {
 
 export async function renameFolderRow(id: string, name: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("folders").update({ name }).eq("id", id);
   return error ? { error: "Não foi possível renomear a pasta." } : {};
@@ -383,7 +397,7 @@ export async function renameFolderRow(id: string, name: string): Promise<{ error
 /** Moves a folder under another one (or to the root with `null`). Refuses a move that would put a folder inside itself. */
 export async function setFolderParentRow(id: string, parentId: string | null): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   if (parentId) {
     // RLS scopes this to the caller's own folders, so a parent that isn't theirs simply isn't found.
@@ -400,7 +414,7 @@ export async function setFolderParentRow(id: string, parentId: string | null): P
 /** Deleting a folder promotes its notes and any nested subfolders to its own parent — nothing inside is deleted. */
 export async function deleteFolderRow(id: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { data: folder } = await supabase.from("folders").select("parent_id").eq("id", id).single();
   const parentId = folder?.parent_id ?? null;
@@ -414,7 +428,7 @@ export async function deleteFolderRow(id: string): Promise<{ error?: string }> {
 
 export async function createTagRow(input: { id: string; name: string; color: string }): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("tags").insert({
     id: input.id,
@@ -429,7 +443,7 @@ export async function createTagRow(input: { id: string; name: string; color: str
 
 export async function updateTagRow(id: string, patch: { name?: string; color?: string }): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("tags").update(patch).eq("id", id);
   if (error?.code === "23505") return { error: "Já existe uma tag com esse nome." };
@@ -439,7 +453,7 @@ export async function updateTagRow(id: string, patch: { name?: string; color?: s
 /** `note_tags` rows for this tag cascade automatically via the FK. */
 export async function deleteTagRow(id: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("tags").delete().eq("id", id);
   return error ? { error: "Não foi possível excluir a tag." } : {};
@@ -447,7 +461,7 @@ export async function deleteTagRow(id: string): Promise<{ error?: string }> {
 
 export async function addTagToNote(noteId: string, tagId: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase
     .from("note_tags")
@@ -457,7 +471,7 @@ export async function addTagToNote(noteId: string, tagId: string): Promise<{ err
 
 export async function removeTagFromNote(noteId: string, tagId: string): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("note_tags").delete().eq("note_id", noteId).eq("tag_id", tagId);
   return error ? { error: "Não foi possível remover a tag." } : {};
@@ -466,7 +480,7 @@ export async function removeTagFromNote(noteId: string, tagId: string): Promise<
 /** Settings "danger zone" — promotes every note out of its folder, then removes every folder for this user (all statuses, RLS-scoped). */
 export async function deleteAllFoldersRows(): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   await supabase.from("notes").update({ folder_id: null }).not("folder_id", "is", null);
   const { error } = await supabase.from("folders").delete().not("id", "is", null);
@@ -476,7 +490,7 @@ export async function deleteAllFoldersRows(): Promise<{ error?: string }> {
 /** Settings "danger zone" — removes every tag for this user; `note_tags` rows cascade via the FK. */
 export async function deleteAllTagsRows(): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const { error } = await supabase.from("tags").delete().not("id", "is", null);
   return error ? { error: "Não foi possível excluir as tags." } : {};
@@ -485,7 +499,7 @@ export async function deleteAllTagsRows(): Promise<{ error?: string }> {
 /** Additive-only bulk assignment — never removes a tag a note already has. */
 export async function assignTagsToNotes(noteIds: string[], tagIds: string[]): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
-  if (!user) return { error: "Sessão expirada." };
+  if (!user) return SESSION_EXPIRED;
 
   const rows = noteIds.flatMap((noteId) =>
     tagIds.map((tagId) => ({ note_id: noteId, tag_id: tagId, user_id: user.id }))

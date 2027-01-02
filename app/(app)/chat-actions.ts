@@ -52,7 +52,8 @@ function toPreview(content: string | undefined): string | undefined {
 
 export async function listConversations(): Promise<ChatConversationRow[]> {
   const { supabase, user } = await requireUser();
-  if (!user) return [];
+  // Not `[]`: the client would replace its cached conversations with nothing.
+  if (!user) throw new Error("Sessão expirada.");
 
   const { data, error } = await supabase
     .from("chat_conversations")

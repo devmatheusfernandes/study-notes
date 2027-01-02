@@ -19,7 +19,7 @@ export async function createClient() {
             );
           } catch {
             // Called from a Server Component — safe to ignore because
-            // proxy.ts already refreshes the session on every request.
+            // proxy.ts refreshes the session on every page request.
           }
         },
       },

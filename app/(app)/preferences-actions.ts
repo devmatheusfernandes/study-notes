@@ -32,7 +32,11 @@ export async function getUserPreferences(): Promise<UserPreferencesData> {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user || !user.user_metadata?.preferences) {
+  // Throws rather than answering "no preferences": the client would take that as
+  // the truth and overwrite this device's copy with defaults.
+  if (!user) throw new Error("Sessão expirada.");
+
+  if (!user.user_metadata?.preferences) {
     return {};
   }
 
